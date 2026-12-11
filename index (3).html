@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoomPulse</title>
+<meta name="claude:search" content="LoomPulse is a loom-stoppage tracker for silk weaving units. An operator taps STOP, picks a reason in Kannada or English and taps START; a live Andon board colours every loom and raises alerts; an owner dashboard shows time, sarees and rupees lost by cause, shift and loom, with a Kaizen board and QR stickers. Like a factory downtime or OEE tracker for handloom and powerloom units.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Kannada:wght@400;600;700&family=Anek+Devanagari:wght@400;600;700&family=Anek+Tamil:wght@400;600;700&family=Anek+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, practical shop-floor tool; IDEA: a silk saree's pallu, maroon body with a gold zari border;
+   PICTURE: the loom board itself, 12 tiles that change colour; COLOUR: silk maroon, zari gold, ivory; status green/red/amber;
+   TYPE: Anek Kannada (Kannada + Latin); LAYOUT: one column on phones, two above 760px, tabs on top */
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f0,#160b10);--card:light-dark(#fff,#22121a);--ink:light-dark(#2a1019,#f6ebe4);--mut:light-dark(#6f5a60,#c3aeb5);--line:light-dark(#ecdfd6,#3a2229);--silk:light-dark(#7a1236,#c94a77);--zari:light-dark(#b7862a,#e2b55a);--g:light-dark(#11795a,#4fd1a0);--gbg:light-dark(#e3f5ee,#123326);--r:light-dark(#b42d2d,#ff8a80);--rbg:light-dark(#fbe8e6,#3d1716);--a:light-dark(#9a5d00,#ffc266);--abg:light-dark(#fbefd9,#3a2a0e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Anek Kannada","Anek Devanagari","Anek Tamil","Anek Telugu",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}h2{font-size:26px}h3{font-size:18px;margin:22px 0 10px}
+button,input,select{font:inherit;color:inherit}
+.muted{color:var(--mut);font-size:14px}.tag{font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--silk);color:#fff;padding:14px max(4vw,16px) 0;border-bottom:6px solid var(--zari)}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.brand h1{font-size:30px}.brand span{opacity:.85;font-size:14px}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:12px}
+nav a{flex:none;color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;opacity:.8;min-height:44px}
+nav a.on{background:var(--bg);color:var(--silk);opacity:1;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:18px max(4vw,14px) 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 14px;cursor:pointer}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--zari);outline-offset:2px}
+.big{width:100%;min-height:64px;font-size:22px;font-weight:700;border:0;color:#fff;margin-top:12px}
+.stop{background:var(--r)}.start{background:var(--g)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cause{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;text-align:center}
+.cause b{font-size:18px}.cause.on{border:3px solid var(--a);background:var(--abg)}
+.pill{padding:8px 14px;border-radius:99px;font-weight:700}
+.pill.g{background:var(--gbg);color:var(--g)}.pill.r{background:var(--rbg);color:var(--r)}.pill.a{background:var(--abg);color:var(--a)}
+select,input[type=text],input[type=number],input[type=date]{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:8px 12px;font-size:16px;width:100%}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.toast{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--abg);color:var(--a)}
+.view{display:none}.view.on{display:block}
+@media(min-width:760px){.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}}
+</style>
+<header>
+  <div class="brand"><h1>LoomPulse</h1><span>ಪ್ರತಿ ನಿಲುಗಡೆ ಕಾಣುತ್ತದೆ · Every loom stop seen, every cause known</span><select id="lang" aria-label="Language" style="width:auto;min-height:40px;margin-left:auto;background:#fff;color:#2a1019;border:0"></select></div>
+  <nav id="nav">
+    <a href="#operator">Operator</a><a href="#andon">Andon</a><a href="#owner">Owner</a><a href="#units">Units</a><a href="#orders">Orders</a><a href="#waste">Waste</a><a href="#weavers">Weavers</a><a href="#kaizen">Kaizen</a><a href="#setup">Setup</a>
+  </nav>
+</header>
+<main>
+<p class="tag" id="tagline">Loading…</p>
+
+<section class="view" id="v-operator">
+  <style>.opgrid{display:grid;gap:14px}@media(min-width:760px){.opgrid{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}</style>
+  <div class="opgrid">
+    <div class="card">
+      <label for="loom" id="lloom">ಮಗ್ಗ · Loom</label>
+      <select id="loom"></select>
+      <div style="margin-top:12px"><label for="who" id="lwho">Operator name (optional)</label><input id="who" type="text" placeholder="Lakshmi"></div>
+      <div id="opstate" style="margin-top:16px"></div>
+    </div>
+    <div class="card" id="oppanel"></div>
+  </div>
+</section>
+
+<section class="view" id="v-andon">
+  <style>.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media(min-width:760px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+  .tile{border-radius:14px;padding:16px 6px;text-align:center;font-weight:700}.tile small{display:block;font-weight:400;font-size:14px}
+  .tile.g{background:var(--gbg);color:var(--g)}.tile.r{background:var(--rbg);color:var(--r)}.tile.a{background:var(--abg);color:var(--a)}.tile.x{background:var(--line);color:var(--mut)}
+  .tiles.many{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.tiles.many .tile{padding:8px 2px;font-size:15px;border-radius:10px}.tiles.many .tile small{font-size:12px}
+  .alert{padding:12px 14px;border-radius:12px;margin-bottom:8px}
+  .wa{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:10px;background:#1b7f45;color:#fff;text-decoration:none;font-weight:700;font-size:15px;margin:8px 8px 0 0}
+  .wa.off{background:transparent;color:inherit;border:1px dashed currentColor;font-weight:400}
+  .tile.new{animation:flash 1s steps(2,start) infinite}@keyframes flash{50%{filter:brightness(1.3) saturate(1.5);outline:4px solid currentColor;outline-offset:-4px}}
+  .tvonly{display:none}
+  body.tv header,body.tv .tag,body.tv #bsound,body.tv #btv,body.tv .wa{display:none}
+  body.tv .tvonly{display:inline-flex}
+  body.tv main{max-width:none;padding:2vh 2vw}
+  body.tv #v-andon .card{border:0;background:transparent;padding:0}
+  body.tv #v-andon h2,body.tv #anclock{font-size:3vw}body.tv #ansum{font-size:2vw;color:var(--ink)}
+  body.tv .tiles{grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));gap:calc(7vw / var(--cols,6))}
+  body.tv .tiles .tile{font-size:calc(30vw / var(--cols,6));padding:calc(5vh / var(--rows,2)) 0;border-radius:calc(9vw / var(--cols,6));line-height:1.1}body.tv .tiles .tile small{font-size:calc(10.8vw / var(--cols,6))}
+  body.tv #v-andon h3{font-size:2.2vw}body.tv .alert{font-size:1.9vw;padding:1.2vh 1.2vw}body.tv #v-andon p.muted{font-size:1.1vw}.alert.high{background:var(--rbg);color:var(--r)}.alert.med{background:var(--abg);color:var(--a)}</style>
+  <div class="card">
+    <div class="row"><h2>Andon board</h2><span class="muted" id="ansum"></span><b id="anclock" class="tvonly"></b>
+      <div class="seg"><button class="btn" id="bsound" aria-pressed="false">🔕 Sound off</button><button class="btn" id="btv">📺 TV mode</button><button class="btn tvonly" id="btvx">Exit TV</button></div></div>
+    <div class="tiles" id="tiles" style="margin-top:14px"></div>
+    <p class="muted">Green running · red stopped · amber waiting for yarn · grey stopped too long, check START · refreshes every 10 s · <span id="anupd"></span></p>
+    <h3>Alerts</h3><div id="alerts"></div>
+  </div>
+</section>
+
+<section class="view" id="v-owner">
+  <style>.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(min-width:760px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}.kpi b{display:block;font-size:clamp(24px,4vw,34px);white-space:nowrap}
+  .fix{background:var(--silk);color:#fff;border-radius:16px;padding:18px;margin:14px 0;border-left:0}.fix b{font-size:22px}
+  .bar{display:grid;grid-template-columns:9em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:14px;margin-bottom:8px}
+  .track{background:var(--line);border-radius:6px;height:16px}.fill{height:16px;border-radius:6px;background:var(--mut)}.fill.top{background:var(--zari)}
+  table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+  tr.flag td{background:var(--rbg)}.seg{display:flex;gap:6px}.seg .btn{min-height:44px}.seg .on{background:var(--silk);color:#fff;border-color:var(--silk)}
+  .fig{position:relative;height:180px}.fig svg{position:absolute;inset:0;width:100%;height:100%}</style>
+  <div class="row" style="margin-bottom:12px"><h2>Owner dashboard</h2><div class="seg" id="seg"></div></div>
+  <div class="kpis" id="kpis"></div>
+  <p class="muted" id="src" style="margin:8px 0 0"></p>
+  <div class="fix" id="fix"></div>
+  <div class="two">
+    <div class="card"><h3 style="margin-top:0">Where the time went (hours)</h3><div id="pareto"></div></div>
+    <div class="card"><h3 style="margin-top:0">AI forecast: stop minutes, next 12 hours</h3><div id="risk"></div><p class="tag">Learned from each loom's past stops at the same hours.</p></div>
+  </div>
+  <div class="card"><h3 style="margin-top:0">What each fix is worth</h3><div style="overflow-x:auto" id="gain"></div></div>
+  <div class="card"><h3 style="margin-top:0">Looms losing the most</h3><div style="overflow-x:auto"><table id="looms"></table></div><p class="muted" id="odd"></p></div>
+  <div class="two">
+    <div class="card"><h3 style="margin-top:0">Just-in-Time yarn planning</h3><p id="yarn"></p></div>
+    <div class="card"><h3 style="margin-top:0">Lost hours per day, last 4 weeks</h3><div class="fig"><svg id="trend"></svg></div></div>
+  </div>
+</section>
+
+<section class="view" id="v-units">
+  <style>#utable a{color:var(--silk);font-weight:700}</style>
+  <div class="row" style="margin-bottom:12px"><h2>All units</h2><span class="muted">For KSIC, the Sericulture Dept and loom makers</span></div>
+  <div class="kpis" id="ukpis"></div>
+  <div class="fix"><label for="need" style="color:#fff">Extra sarees needed a day</label><input id="need" type="number" min="1" step="1" value="600" style="max-width:10em;margin-bottom:8px;color:var(--ink);background:var(--card)"><div id="uneed"></div></div>
+  <div class="card"><h3 style="margin-top:0">Units</h3><div style="overflow-x:auto"><table id="utable"></table></div><p class="muted" id="unote"></p></div>
+  <div class="two">
+    <div class="card"><h3 style="margin-top:0">Sarees lost a day, by cause, all units</h3><div id="ucause"></div></div>
+    <div class="card"><h3 style="margin-top:0">Looms to upgrade first</h3><p class="muted">Machine-fault hours in the last 7 days, all units. For loom makers and the upgrade plan.</p><div id="uup"></div>
+      <button class="btn" id="ucopy" style="width:100%;margin-top:8px">Copy units table (CSV)</button></div>
+  </div>
+</section>
+
+<section class="view" id="v-orders">
+  <style>.ok{color:var(--g);font-weight:700}.late{color:var(--r);font-weight:700}.lnk{color:var(--silk);font-weight:700}
+  .capflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.capflow div{border:1px solid var(--line);border-radius:14px;padding:12px}.capflow b{display:block;font-size:28px}
+  @media(max-width:600px){.capflow{grid-template-columns:minmax(0,1fr)}}.mini{min-height:40px;padding:6px 10px;font-size:14px}</style>
+  <div class="row" style="margin-bottom:12px"><h2>Orders and capacity</h2><span class="muted">Can we deliver on time?</span></div>
+  <div class="kpis" id="okpis"></div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">From one loom to all units</h3><div class="capflow" id="ocap"></div><p class="muted" id="ocapnote"></p></div>
+  <div class="card"><h3 style="margin-top:0">Open orders, by due date</h3><div style="overflow-x:auto"><table id="otable"></table></div><p class="muted" id="onote"></p></div>
+  <div class="two">
+    <form class="card" id="oform"><h3 style="margin-top:0">New order</h3>
+      <div class="grid2"><div style="grid-column:1/-1"><label for="oc">Client</label><select id="oc"></select></div>
+      <div style="grid-column:1/-1"><label for="oi">What</label><input id="oi" type="text" placeholder="Mysore silk sarees, plain border"></div>
+      <div><label for="oq">Sarees</label><input id="oq" type="number" min="1" step="1" value="10"></div><div><label for="odue">Due</label><input id="odue" type="date"></div></div>
+      <button class="btn" style="width:100%;margin-top:12px">Add order</button><p class="muted" id="omsg"></p></form>
+    <form class="card" id="cform"><h3 style="margin-top:0">Clients and local buyers</h3>
+      <div class="grid2"><div><label for="cnm">Name</label><input id="cnm" type="text"></div><div><label for="cpl">Town</label><input id="cpl" type="text" placeholder="Mysuru"></div>
+      <div><label for="cph">Phone (WhatsApp)</label><input id="cph" type="tel" placeholder="98xxxxxxxx"></div><div><label for="ck">Buys</label><select id="ck"></select></div></div>
+      <button class="btn" style="width:100%;margin-top:12px">Add client</button><p class="muted" id="cmsg"></p><div id="clist"></div></form>
+  </div>
+</section>
+
+<section class="view" id="v-waste">
+  <div class="row" style="margin-bottom:12px"><h2>Waste and recovery</h2><span class="muted">This month</span></div>
+  <div class="kpis" id="wkpis"></div>
+  <div class="fix" id="wfix"></div>
+  <div class="two">
+    <form class="card" id="wform"><h3 style="margin-top:0">Log waste</h3>
+      <div class="grid2"><div><label for="wd">Day</label><input id="wd" type="date"></div><div><label for="wl">Loom</label><select id="wl"></select></div>
+      <div style="grid-column:1/-1"><label for="wt">What</label><select id="wt"></select></div>
+      <div><label for="wq" id="lwq">Kg</label><input id="wq" type="number" min="0" step="0.05" value="0.5"></div><div><label for="wr">Where it goes</label><select id="wr"></select></div>
+      <div><label for="wb">Buyer</label><select id="wb"></select></div><div><label for="wv">Worth (₹)</label><input id="wv" type="number" min="0" step="10"></div></div>
+      <p class="muted" id="wtip"></p>
+      <button class="btn" style="width:100%">Save</button><p class="muted" id="wmsg"></p></form>
+    <div class="card"><h3 style="margin-top:0">Where the waste went (₹ at cost)</h3><div id="wroute"></div><h3>Waste by type (₹ at cost)</h3><div id="wtype"></div></div>
+  </div>
+  <div class="two">
+    <div class="card"><h3 style="margin-top:0">Looms making the most yarn waste</h3><div style="overflow-x:auto"><table id="wlooms"></table></div><p class="muted" id="wlink"></p></div>
+    <div class="card"><h3 style="margin-top:0">Environment report</h3><div id="env"></div><button class="btn" id="envcopy" style="width:100%;margin-top:8px">Copy report</button></div>
+  </div>
+  <details class="card"><summary><b>Rates used for the ₹ figures</b> <span class="muted">(examples: set your own)</span></summary>
+    <form id="rform"><div class="grid2" id="rfields" style="margin-top:12px"></div><button class="btn" style="width:100%;margin-top:12px">Save rates</button><p class="muted" id="rmsg"></p></form></details>
+  <div class="card"><h3 style="margin-top:0">Recent entries</h3><div style="overflow-x:auto"><table id="wlist"></table></div></div>
+</section>
+
+<section class="view" id="v-weavers">
+  <div class="two">
+    <div class="card"><h2 id="wvh">My earnings</h2><div style="margin-top:12px"><label for="wsel" id="lwsel">Name</label><select id="wsel"></select></div><div id="wme" style="margin-top:12px"></div></div>
+    <div class="card"><h3 style="margin-top:0">All weavers, this month</h3><div style="overflow-x:auto"><table id="wtable"></table></div><p class="muted" id="wnote"></p></div>
+  </div>
+</section>
+
+<section class="view" id="v-kaizen">
+  <style>.kz{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;background:var(--card)}</style>
+  <div class="two">
+    <form class="card" id="kzform">
+      <h2>Kaizen board</h2><p class="muted">Each week: pick the top cause, agree one fix, give it an owner, check next week's chart.</p>
+      <label for="kzc">Cause</label><select id="kzc"></select>
+      <div style="margin-top:10px"><label for="kzf">Fix we will try</label><input id="kzf" type="text"></div>
+      <div style="margin-top:10px"><label for="kzo">Owner</label><input id="kzo" type="text" placeholder="Store in-charge"></div>
+      <button class="btn" style="width:100%;margin-top:12px">Add fix</button>
+    </form>
+    <div id="kzlist"></div>
+  </div>
+</section>
+
+<section class="view" id="v-setup">
+  <style>.qr{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}.qr div{text-align:center;border:1px dashed var(--line);border-radius:12px;padding:8px;background:#fff;color:#2a1019}.qr img{width:100%;height:auto}
+  textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px}</style>
+  <div class="two">
+    <form class="card" id="cfgform"><h3 style="margin-top:0">Unit settings</h3>
+      <div class="grid2"><div><label for="cn">Unit name</label><input id="cn" type="text"></div><div><label for="cl">Number of looms</label><input id="cl" type="number" min="1" max="400" step="1"></div>
+      <div><label for="cp">Sarees per loom per day</label><input id="cp" type="number" min="0.1" max="10" step="0.1"></div><div><label for="cr">Sale value per saree (₹)</label><input id="cr" type="number" min="100" step="100"></div>
+      <div><label for="cw">Weaver pay per saree (₹)</label><input id="cw" type="number" min="0" step="50"></div><div><label for="cb">Share of waste money paid as bonus (%)</label><input id="cb" type="number" min="0" max="100" step="5"></div></div>
+      <button class="btn" style="width:100%;margin-top:12px">Save settings</button><p class="muted" id="cfgmsg"></p></form>
+    <div class="card"><h3 style="margin-top:0">Loom sensors</h3>
+      <p class="muted">An ESP32 board with a clip-on current sensor (about ₹500 a loom, no wiring into the loom's controls) records every stop and the running time by itself. Firmware and wiring: sensor/loompulse_sensor.ino in the repo.</p>
+      <div id="sensors"></div>
+      <h3>Test without hardware</h3><p class="muted">Sends exactly what a sensor sends.</p>
+      <div class="grid2"><div><label for="tl">Loom</label><select id="tl"></select></div><div class="seg" style="align-items:end"><button class="btn" id="tstop" type="button">Loom stops</button><button class="btn" id="trun" type="button">Loom runs</button></div></div>
+      <p class="muted" id="tmsg"></p></div>
+  </div>
+  <div class="card"><h2>QR stickers</h2><p class="muted">Print and stick one on each loom. The operator's phone scans it to open that loom.</p><div class="qr" id="qr"></div></div>
+  <div class="two">
+    <form class="card" id="waform"><h3 style="margin-top:0">WhatsApp alert contacts</h3>
+      <p class="muted">Each Andon alert gets a button that opens WhatsApp with the message ready to send to the right person. Numbers are shared with every phone of this unit.</p>
+      <div class="grid2" id="wafields"></div><button class="btn" style="width:100%;margin-top:12px">Save numbers</button><p class="muted" id="wamsg"></p></form>
+    <div class="card"><h3 style="margin-top:0">Live sharing</h3><div id="cloudinfo"></div></div>
+  </div>
+  <div class="two">
+    <form class="card" id="outform"><h3 style="margin-top:0">End-of-shift saree count</h3>
+      <div class="grid2"><div><label for="od">Day</label><input id="od" type="date"></div><div><label for="osh">Shift</label><select id="osh"><option>Day</option><option>Night</option></select></div>
+      <div><label for="ol">Loom</label><select id="ol"></select></div><div><label for="on">Sarees</label><input id="on" type="number" min="0" max="5" step="0.5" value="1"></div>
+      <div style="grid-column:1/-1"><label for="ow">Weaver</label><input id="ow" type="text" list="wnames" placeholder="Name of the weaver on this loom"><datalist id="wnames"></datalist></div></div>
+      <button class="btn" style="width:100%;margin-top:12px">Save count</button><p class="muted" id="outmsg"></p></form>
+    <div class="card"><h3 style="margin-top:0">Data for KSIC, Sericulture Dept and loom makers</h3>
+      <p class="muted">Stop log, last 4 weeks (CSV). Machine-fault hours per loom show which looms to upgrade first.</p>
+      <div id="faults"></div><button class="btn" id="copy" style="width:100%;margin-top:8px">Copy stop log (CSV)</button>
+      <button class="btn" id="reset" style="width:100%;margin-top:8px"></button></div>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const HR = 36e5, MIN = 6e4, DAY = 864e5;
+const STALE = 12 * 60, SENSOR_OK = 3 * MIN;   // open stop older than a shift = missed START; sensor silent 3 min = offline
+let LOOMS = 12, PER_DAY = 1.5, RS = 8000, qrDone = false, lastMsg = "", SUMS = {};   // loom count and saree figures come from Setup > Unit settings
+
+// ---------- Live sharing ----------
+// To share stops live between the operators' phones, the Andon TV and the owner, paste your Firebase web app
+// settings here (Firebase console > Project settings > Your apps > Web app > Config). Steps are in README.md.
+// Leave it as null and everything is saved on this device only, as before.
+const FIREBASE = null;
+const DEMO = "mysuru-demo";
+// sample units: the 12-loom example from the problem statement, and KSIC's two units at their real size
+const DEMOS = {"mysuru-demo": {name: "Demo unit, Mysuru", looms: 12, days: 28}, "ksic-mysuru": {name: "KSIC Mysuru (sample data)", looms: 229, days: 7},
+  "ksic-channapatna": {name: "KSIC Channapatna (sample data)", looms: 50, days: 14}};
+const UNIT = (new URLSearchParams(location.search).get("unit") || DEMO).toLowerCase().replace(/[^a-z0-9-]/g, "") || DEMO;
+
+const CAUSES = {
+  yarn: ["ನೂಲು", "Yarn"], thread: ["ದಾರ ತುಂಡು", "Thread break"], power: ["ವಿದ್ಯುತ್ ಕಡಿತ", "Power cut"],
+  absent: ["ಕೆಲಸಗಾರ ಇಲ್ಲ", "Operator absent"], fault: ["ಯಂತ್ರ ದೋಷ", "Machine fault"],
+  design: ["ವಿನ್ಯಾಸ", "Design change"], rework: ["ಮರು ಕೆಲಸ", "Rework"]};
+const TIPS = {yarn: "Keep the next warp and weft ready before each shift (Just-in-Time).", thread: "Check yarn quality and loom tension on the looms that break most.",
+  power: "Share the power-cut log with the ESCOM; plan work around cut times.", absent: "Arrange a standby operator for the shift with most absences.",
+  fault: "Schedule maintenance for the looms with the most faults.", design: "Batch design changes so looms are set up fewer times.", rework: "Inspect earlier in the shift to catch defects sooner."};
+const PHRASES = {yarn: "nool mugiditu noolu illa ನೂಲು ಮುಗಿದಿದೆ yarn finished no yarn warp weft bobbin empty pirn khali",
+  thread: "dara tundaytu daara katt ದಾರ ತುಂಡಾಯಿತು thread broke thread cut end break snapped",
+  power: "current hoytu current illa ಕರೆಂಟ್ ಹೋಯಿತು ವಿದ್ಯುತ್ power cut no power light hoytu electricity",
+  absent: "operator illa kelasadavaru barlilla ಕೆಲಸಗಾರ ಇಲ್ಲ ರಜೆ absent leave tea break lunch oota ಊಟ",
+  fault: "yantra haalaagide motor problem ಯಂತ್ರ ಹಾಳಾಗಿದೆ machine fault repair belt shuttle gear noise",
+  design: "design change ವಿನ್ಯಾಸ ಬದಲಾವಣೆ jacquard card change pattern border colour",
+  rework: "rework ಮರು ಕೆಲಸ defect quality problem mistake damage dosha ಮರು"};
+// who to call for each cause, and their names
+const ROLE = {yarn: "yarn", thread: "maint", fault: "maint", power: "elec", absent: "sup", design: "design", rework: "quality"};
+const ROLES = {sup: "Supervisor", yarn: "Yarn store", maint: "Maintenance", elec: "Electrician", design: "Design master", quality: "Quality checker", owner: "Owner"};
+// more ways weavers say each reason, in Hindi, Tamil and Telugu
+const MORE = {yarn: "सूत ख़त्म sut khatam dhaga khatam நூல் தீர்ந்தது nool theernthathu నూలు అయిపోయింది noolu ayipoyindi",
+  thread: "धागा टूटा dhaga toota tut gaya நூல் அறுந்தது nool arunthathu దారం తెగింది daaram tegindi",
+  power: "बिजली गई bijli gayi light gayi மின்சாரம் இல்லை current illai கரண்ட் போச்சு కరెంట్ పోయింది current poyindi",
+  absent: "छुट्टी chutti khana खाना சாப்பாடு saapadu விடுமுறை సెలవు selavu భోజనం",
+  fault: "मशीन ख़राब machine kharab இயந்திரம் பழுது machine repair யந்திர கோளாறு యంత్రం పాడైంది",
+  design: "डिज़ाइन बदलना design badalna வடிவமைப்பு மாற்றம் డిజైన్ మార్పు",
+  rework: "दोबारा काम kharabi மறுவேலை thavaru తప్పు మళ్లీ పని"};
+Object.keys(MORE).forEach((k) => PHRASES[k] += " " + MORE[k]);
+// ---------- languages: weaver screens show the chosen language next to English ----------
+const LANGS = {kn: "ಕನ್ನಡ", hi: "हिन्दी", ta: "தமிழ்", te: "తెలుగు", en: "English"}, LI = {kn: 0, hi: 1, ta: 2, te: 3};
+const TR = {
+  loom: ["ಮಗ್ಗ", "करघा", "தறி", "మగ్గం", "Loom"],
+  name: ["ಹೆಸರು", "नाम", "பெயர்", "పేరు", "Name"],
+  running: ["ನಡೆಯುತ್ತಿದೆ", "चल रहा है", "ஓடுகிறது", "నడుస్తోంది", "Running"],
+  stopped: ["ನಿಂತಿದೆ", "रुका है", "நின்றுள்ளது", "ఆగింది", "Stopped"],
+  stop: ["ನಿಲ್ಲಿಸಿ", "रोकें", "நிறுத்து", "ఆపు", "STOP"],
+  start: ["ಪ್ರಾರಂಭ", "शुरू", "தொடங்கு", "ప్రారంభం", "START"],
+  why: ["ಯಾಕೆ ನಿಂತಿದೆ?", "क्यों रुका?", "ஏன் நின்றது?", "ఎందుకు ఆగింది?", "Why did it stop?"],
+  isRunning: ["ಮಗ್ಗ {n} ನಡೆಯುತ್ತಿದೆ", "करघा {n} चल रहा है", "தறி {n} ஓடுகிறது", "మగ్గం {n} నడుస్తోంది", "Loom {n} is running"],
+  tapHint: ["ಮಗ್ಗ ನಿಂತ ತಕ್ಷಣ STOP ಒತ್ತಿ. ಕಾರಣವನ್ನು ನಂತರ ಆರಿಸಿ.", "करघा रुकते ही STOP दबाएँ। कारण बाद में चुनें।", "தறி நின்றவுடன் STOP அழுத்தவும். காரணத்தைப் பிறகு தேர்வு செய்யவும்.", "మగ్గం ఆగిన వెంటనే STOP నొక్కండి. కారణాన్ని తర్వాత ఎంచుకోండి.", "Tap STOP the moment the loom stops. The time is saved at once; the reason comes next."],
+  say: ["ಕಾರಣ ಬರೆಯಿರಿ", "कारण लिखें", "காரணத்தை எழுதவும்", "కారణం రాయండి", "AI: type the reason in any language"],
+  earn: ["ನನ್ನ ಗಳಿಕೆ", "मेरी कमाई", "என் வருமானம்", "నా సంపాదన", "My earnings"],
+  month: ["ಈ ತಿಂಗಳು", "इस महीने", "இந்த மாதம்", "ఈ నెల", "This month"],
+  sarees: ["ನೇಯ್ದ ಸೀರೆಗಳು", "बुनी साड़ियाँ", "நெய்த சேலைகள்", "నేసిన చీరలు", "Sarees woven"],
+  pay: ["ಕೂಲಿ", "मज़दूरी", "கூலி", "కూలి", "Pay"],
+  bonus: ["ಬೋನಸ್", "बोनस", "போனஸ்", "బోనస్", "Bonus"],
+  total: ["ಒಟ್ಟು", "कुल", "மொத்தம்", "మొత్తం", "Total"],
+  reasons: ["ಕಾರಣ ಕೊಟ್ಟ ನಿಲುಗಡೆಗಳು", "कारण सहित रुकावटें", "காரணத்துடன் நிறுத்தங்கள்", "కారణంతో ఆగినవి", "Stops with a reason"]};
+const CAUSE_TR = {yarn: ["ನೂಲು", "सूत ख़त्म", "நூல் தீர்ந்தது", "నూలు అయిపోయింది"], thread: ["ದಾರ ತುಂಡು", "धागा टूटा", "நூல் அறுந்தது", "దారం తెగింది"],
+  power: ["ವಿದ್ಯುತ್ ಕಡಿತ", "बिजली कटौती", "மின்வெட்டு", "కరెంట్ కోత"], absent: ["ಕೆಲಸಗಾರ ಇಲ್ಲ", "बुनकर नहीं", "நெசவாளர் இல்லை", "నేతకారుడు లేరు"],
+  fault: ["ಯಂತ್ರ ದೋಷ", "मशीन ख़राबी", "இயந்திரக் கோளாறு", "యంత్ర లోపం"], design: ["ವಿನ್ಯಾಸ", "डिज़ाइन बदलाव", "வடிவமைப்பு மாற்றம்", "డిజైన్ మార్పు"],
+  rework: ["ಮರು ಕೆಲಸ", "दोबारा काम", "மறுவேலை", "మళ్లీ పని"]};
+let LANG = "kn"; try { LANG = localStorage.getItem("loompulse-lang") || "kn"; } catch (e) {} if (!LANGS[LANG]) LANG = "kn";
+const lx1 = (k) => (LANG === "en" ? TR[k][4] : TR[k][LI[LANG]]);                       // the chosen language only
+const lx = (k) => (LANG === "en" ? TR[k][4] : `${TR[k][LI[LANG]]} · ${TR[k][4]}`);     // chosen language + English
+const cl = (c) => (LANG === "en" ? "" : (CAUSE_TR[c] || [])[LI[LANG]] || "");
+// ---------- waste: what it is, how to reuse or sell it, what it is worth ----------
+const WT = {
+  yarn: {en: "Yarn ends and thread waste", unit: "kg", cost: "yarnCost", rate: 300, reuse: "Re-wind long ends onto pirns for borders and small items.", sell: "Sell clean silk waste to spun-silk mills or waste buyers."},
+  thrums: {en: "Warp thrums (beam leftovers)", unit: "kg", cost: "yarnCost", rate: 300, reuse: "Use for tassels and pallu fringes, or tie onto the next warp.", sell: "Sell with the silk waste."},
+  pirn: {en: "Weft left on pirns", unit: "kg", cost: "yarnCost", rate: 300, reuse: "Wind part-used pirns together into full ones before the next shift.", sell: "Sell with the silk waste."},
+  zari: {en: "Zari scrap", unit: "kg", cost: "zariCost", rate: 3000, reuse: "Keep zari ends apart from silk so both keep their value.", sell: "Sell to zari refiners, who recover the silver."},
+  seconds: {en: "Defective sarees (seconds)", unit: "sarees", cost: "rs", rate: 4000, reuse: "Mend small defects (rework) and sell at full price.", sell: "Sell as seconds to local shops."},
+  pack: {en: "Packing material", unit: "kg", cost: "", rate: 10, reuse: "Reuse yarn cones, cartons and covers.", sell: "Sell cardboard and plastic to scrap dealers."}};
+const ROUTES = {reuse: "Reused in the unit", rework: "Mended and sold", sell: "Sold to a buyer", thrown: "Thrown away"};
+const RATE_DEF = {yarnCost: 5000, zariCost: 20000};
+const cfgNum = (cfg, k, def) => (+((cfg || {})[k]) > 0 ? +cfg[k] : def);
+const rateOf = (t, cfg) => cfgNum(cfg, "rate_" + t, WT[t] ? WT[t].rate : 0);
+const costOf = (w, cfg) => { const t = WT[w.type]; if (!t) return 0;
+  const per = t.cost === "rs" ? Math.max(0, cfgNum(cfg, "rs", 8000) - rateOf(w.type, cfg)) : t.cost ? cfgNum(cfg, t.cost, RATE_DEF[t.cost]) : rateOf(w.type, cfg); return (+w.qty || 0) * per; };
+const worth = (t, route, qty, cfg) => (route === "thrown" ? 0 : route === "rework" ? qty * cfgNum(cfg, "rs", 8000) : qty * rateOf(t, cfg));
+const routesFor = (t) => (t === "seconds" ? ["rework", "sell", "thrown"] : ["reuse", "sell", "thrown"]);
+const ymd = (t) => { const d = new Date(t), z = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+const monthStart = () => ymd(T()).slice(0, 8) + "01";
+const NAMES = ["Lakshmi", "Manjunath", "Shivanna", "Gowramma", "Ravi", "Nagaraj", "Sumitra", "Basavaraj", "Kavya", "Mahadevappa", "Yashoda", "Prakash",
+  "Shanthamma", "Raju", "Puttaswamy", "Savitha", "Chandrashekar", "Rekha", "Mallesh", "Kempamma", "Siddaraju", "Pavithra", "Lokesh", "Jayamma"];
+const weaverOf = (n, day) => NAMES[((n - 1) % 12) + (day ? 0 : 12)];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const label = (c) => (CAUSES[c] ? CAUSES[c][1] : "Reason not given");
+const inr = (x) => "₹" + Math.round(x).toLocaleString("en-IN");
+const isDay = (t) => { const h = new Date(t).getHours(); return h >= 6 && h < 18; };
+const uName = (d = D, u = UNIT) => (d.config && d.config.name) || (DEMOS[u] ? DEMOS[u].name : "Unit " + u);
+
+// ---------- data: one record per stop / fix / count, so two phones never overwrite each other ----------
+const KEY = "loompulse-v2-" + UNIT;
+let skew = 0, cloud = null, cloudState = FIREBASE ? "connecting" : "local", warnMsg = "";
+const T = () => Date.now() + skew;   // server-corrected clock in live mode, so phones with wrong clocks agree
+const uid = () => T().toString(36) + Math.random().toString(36).slice(2, 8);
+const empty = () => ({stops: {}, kaizen: {}, outputs: {}, contacts: {}, config: {}, sensors: {}, waste: {}, clients: {}, orders: {}});
+let D = empty();
+const S = {stops: [], kaizen: [], outputs: [], contacts: {}, sensors: {}, waste: [], clients: [], orders: []};
+function rebuild() {
+  S.stops = Object.entries(D.stops || {}).map(([id, v]) => ({...v, id, end: v.end ?? null, cause: v.cause || ""}));
+  S.kaizen = Object.entries(D.kaizen || {}).map(([id, v]) => ({...v, id})).sort((a, b) => (b.at || 0) - (a.at || 0));
+  S.outputs = Object.values(D.outputs || {});
+  S.contacts = D.contacts || {};
+  S.sensors = D.sensors || {};
+  S.waste = Object.entries(D.waste || {}).map(([id, v]) => ({...v, id})).sort((a, b) => (b.day > a.day ? 1 : b.day < a.day ? -1 : (b.at || 0) - (a.at || 0)));
+  S.clients = Object.entries(D.clients || {}).map(([id, v]) => ({...v, id})).sort((a, b) => a.name.localeCompare(b.name));
+  S.orders = Object.entries(D.orders || {}).map(([id, v]) => ({...v, id}));
+  applyConfig();
+}
+function applyConfig() {
+  const c = D.config || {}, d = DEMOS[UNIT] || {};
+  PER_DAY = +c.perDay > 0 ? +c.perDay : 1.5; RS = +c.rs > 0 ? +c.rs : 8000;
+  const n = Math.max(1, Math.min(400, Math.round(+c.looms || d.looms || 12)));
+  if (n === LOOMS && $("loom").options.length) return;
+  LOOMS = n; qrDone = false;
+  const opts = Array.from({length: LOOMS}, (_, i) => `<option value="${i + 1}">Loom ${i + 1}</option>`).join("");
+  ["loom", "ol", "tl", "wl"].forEach((id) => { const e = $(id), v = e.value; e.innerHTML = opts; if (+v >= 1 && +v <= LOOMS) e.value = v; });
+}
+// one small record per unit, for the all-units view; open stops older than a shift are not counted as stopped
+function summarize(stops, sensors, d, u = UNIT) {
+  const now = T(), c = d.config || {}, dm = DEMOS[u] || {}, looms = Math.round(+c.looms || dm.looms || 12), perDay = +c.perDay > 0 ? +c.perDay : 1.5;
+  const a = now - 7 * DAY, first = stops.reduce((m, s) => Math.min(m, s.start), now), span = Math.max(1 / 24, Math.min(7, (now - first) / DAY));
+  const byCause = {}, fault = {}; let lost = 0;
+  stops.forEach((s) => { const s0 = Math.max(s.start, a), s1 = Math.min(s.end ?? Math.min(now, s.start + OPEN_CAP), now); if (s1 <= s0) return;
+    const m = (s1 - s0) / MIN, k = s.cause || "none"; lost += m; byCause[k] = (byCause[k] || 0) + m / span;
+    if (s.cause === "fault") fault[s.loom] = (fault[s.loom] || 0) + m / 60; });
+  const stopped = new Set(stops.filter((s) => s.end == null && now - s.start < STALE * MIN).map((s) => s.loom)).size;
+  const sens = Object.values(sensors || {}), top = Object.entries(byCause).sort((x, y) => y[1] - x[1])[0];
+  const run = Math.max(0, 1 - lost / (span * 1440 * looms)), m0 = monthStart(), W = Object.values(d.waste || {}).filter((w) => w.day >= m0);
+  const cAll = W.reduce((x, w) => x + costOf(w, c), 0), cKept = W.filter((w) => w.route !== "thrown").reduce((x, w) => x + costOf(w, c), 0);
+  return {name: uName(d, u), looms, stopped, runPct: Math.max(0, 100 - 100 * lost / (span * 1440 * looms)), lostPerDay: lost / span / 1440 * perDay, perDay,
+    byCause, top: top ? top[0] : "", faultTop: Object.entries(fault).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([l, h]) => [+l, Math.round(h * 10) / 10]),
+    sensors: sens.length, sensorsOn: sens.filter((x) => now - x.at < SENSOR_OK).length, at: now,
+    capPerDay: looms * perDay * run, openQty: Object.values(d.orders || {}).filter((o) => !o.done).reduce((x, o) => x + (+o.qty || 0), 0),
+    recoveredRs: W.filter((w) => w.route !== "thrown").reduce((x, w) => x + (+w.value || 0), 0), recPct: cAll ? Math.round(100 * cKept / cAll) : null};
+}
+const readCache = () => { try { const x = JSON.parse(localStorage.getItem(KEY)); return x && x.stops ? x : null; } catch (e) { return null; } };
+function cache() {
+  try { localStorage.setItem(KEY, JSON.stringify(D)); }
+  catch (e) { if (!cloud) { warnMsg = "Could not save on this phone (storage full or blocked). Copy the stop log from Setup now."; showStatus(); } }
+}
+// local mode: re-read what other tabs saved; live mode: the database listener keeps D fresh
+const load = () => { if (cloud) return; const x = readCache(); if (x) { D = x; rebuild(); } };
+const tidy = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+const onCloudErr = (e) => { warnMsg = "Not saved to the shared database: " + (e && e.message || e); showStatus(); };
+// val: object or string to set, null to delete; merge: only change the given fields
+function write(coll, id, val, merge) {
+  const box = D[coll] || (D[coll] = {});
+  if (val === null) delete box[id]; else box[id] = merge ? {...box[id], ...val} : val;
+  rebuild(); cache();
+  if (cloud) { const r = cloud.ref(cloud.db, `units/${UNIT}/${coll}/${id}`);
+    (val === null ? cloud.set(r, null) : merge ? cloud.update(r, val) : cloud.set(r, val)).catch(onCloudErr); publishSummary(); }
+}
+let lastPub = 0;
+function publishSummary(force) {
+  if (!cloud || (!force && T() - lastPub < MIN)) return; lastPub = T();
+  cloud.set(cloud.ref(cloud.db, "summaries/" + UNIT), summarize(S.stops, S.sensors, D)).catch(() => {});
+}
+setInterval(() => publishSummary(true), 2 * MIN);
+function replaceAll(nd) { D = nd; rebuild(); cache(); if (cloud) cloud.set(cloud.ref(cloud.db, "units/" + UNIT), nd).catch(onCloudErr); }
+
+function demoData() {
+  const cfg = DEMOS[UNIT] || DEMOS[DEMO], L = cfg.looms;
+  let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  const pick = (w) => { const keys = Object.keys(CAUSES); let r = rnd() * w.reduce((a, b) => a + b); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return keys[i]; return keys[0]; };
+  const now = T(), stops = {};
+  for (let n = 1; n <= L; n++) {
+    let t = now - cfg.days * DAY, i = 0;
+    while ((t += (40 + rnd() * 160) * MIN) < now - 3 * HR) {
+      const c = pick([isDay(t) ? 1 : 5, 4, 1, 1, n % 37 === 3 ? 5 : 0.5, 0.5, 0.3]);
+      const m = c === "yarn" ? 30 + rnd() * 40 : c === "thread" ? 5 + rnd() * 10 : 20 + rnd() * 70;
+      stops[`d${n}_${i++}`] = {loom: n, start: Math.round(t), end: Math.round(t + m * MIN), cause: c, who: weaverOf(n, isDay(t))}; t += m * MIN;
+    }
+  }
+  [[3, "thread", 14], [7, "yarn", 4], [10, "yarn", 22], [41, "power", 35], [88, "fault", 12], [150, "absent", 18], [201, "yarn", 9]].filter(([n]) => n <= L).forEach(([n, c, m]) => stops[`open${n}`] = {loom: n, start: now - m * MIN, cause: c});
+  const outputs = {}, waste = {}, clients = {}, orders = {};
+  if (UNIT === DEMO) {
+    for (let dd = 1; dd <= 20; dd++) { const day = ymd(now - dd * DAY);
+      for (let n = 1; n <= L; n++) ["Day", "Night"].forEach((sh) => outputs[`${day}_${sh}_${n}`] = {day, shift: sh, loom: n, sarees: Math.round((0.45 + rnd() * 0.6) * 2) / 2, weaver: weaverOf(n, sh === "Day")}); }
+    clients.c1 = {name: "Saree shop (sample)", place: "Mysuru", kind: "sarees"}; clients.c2 = {name: "Wedding orders (sample)", place: "Mandya", kind: "sarees"};
+    clients.c3 = {name: "Silk waste buyer (sample)", place: "Ramanagara", kind: "waste"}; clients.c4 = {name: "Seconds shop (sample)", place: "Mysuru", kind: "seconds"};
+    orders.o1 = {client: "c2", item: "Wedding silk sarees, zari border", qty: 70, due: ymd(now + 4 * DAY), at: now - 3 * DAY};
+    orders.o2 = {client: "c1", item: "Plain Mysore silk sarees", qty: 60, due: ymd(now + 12 * DAY), at: now - 2 * DAY};
+    orders.o3 = {client: "c1", item: "Printed silk sarees", qty: 25, due: ymd(now + 20 * DAY), at: now - DAY};
+    const types = ["yarn", "thrums", "pirn", "zari", "seconds", "pack"], tw = [5, 1, 2, 1, 0.4, 1];
+    for (let dd = 0; dd < 25; dd++) for (let k = 0; k < 3; k++) {
+      let r = rnd() * 10.4, ty = types[0]; for (let j = 0; j < 6; j++) if ((r -= tw[j]) < 0) { ty = types[j]; break; }
+      const n = rnd() < 0.3 ? 3 : 1 + Math.floor(rnd() * L), x = rnd();
+      const qty = ty === "seconds" ? 1 : Math.round((ty === "yarn" ? (0.05 + x * 0.35) * (n === 3 ? 2 : 1) : ty === "thrums" ? 0.2 + x * 0.4 : ty === "pirn" ? 0.05 + x * 0.15 : ty === "zari" ? 0.01 + x * 0.04 : 0.5 + x * 1.5) * 100) / 100;
+      const q = rnd(), route = ty === "seconds" ? (q < 0.5 ? "rework" : "sell") : q < 0.55 ? "thrown" : q < 0.8 ? "reuse" : "sell";
+      waste[`w${dd}_${k}`] = {day: ymd(now - dd * DAY), loom: n, type: ty, qty, route, value: Math.round(worth(ty, route, qty, {})), at: now - dd * DAY,
+        ...(route === "sell" ? {buyer: ty === "seconds" ? "c4" : "c3"} : {})};
+    }
+  }
+  return {outputs, waste, clients, orders, stops, kaizen: {k0: {at: now - 7 * DAY, week: "Last week", cause: "yarn", fix: "Night shift: prepare 2 warps before 6 pm", owner: "Store in-charge", status: "Doing"}}, contacts: {}};
+}
+(function init() {
+  let x = readCache();
+  if (!x && UNIT === DEMO) try {   // carry over taps saved by the first version of the app
+    const old = JSON.parse(localStorage.getItem("loompulse-v1"));
+    if (old && old.stops) x = {stops: Object.fromEntries(old.stops.map((s, i) => ["m" + i, tidy(s)])),
+      kaizen: Object.fromEntries((old.kaizen || []).map((k, i) => ["m" + i, tidy({...k, at: Date.now() - i})])),
+      outputs: Object.fromEntries((old.outputs || []).map((o) => [`${o.day}_${o.shift}_${o.loom}`, o])), contacts: {}};
+  } catch (e) {}
+  if (x) D = {...empty(), ...x}; else if (!FIREBASE && DEMOS[UNIT]) D = demoData();
+  const old = Date.now() - 120 * DAY;   // keeps phone storage small: closed stops older than 120 days are dropped here (live mode keeps them in the database)
+  Object.entries(D.stops || {}).forEach(([id, s]) => { if (s.end != null && s.start < old) delete D.stops[id]; });
+  rebuild(); cache();
+})();
+
+async function connectCloud() {
+  if (!FIREBASE) return;
+  try {
+    const base = "https://www.gstatic.com/firebasejs/10.12.2/";
+    const [app, db] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-database.js")]);
+    const d = db.getDatabase(app.initializeApp(FIREBASE));
+    cloud = {db: d, ref: db.ref, set: db.set, update: db.update};
+    db.onValue(db.ref(d, ".info/serverTimeOffset"), (s) => { skew = s.val() || 0; });
+    db.onValue(db.ref(d, ".info/connected"), (s) => { cloudState = s.val() ? "live" : "offline"; showStatus(); });
+    // scalable: each part of the unit has its own listener, and only the last 35 days of stops are downloaded, however long the history grows
+    const ub = "units/" + UNIT + "/", fail = (e) => { cloudState = "error"; onCloudErr(e); };
+    let seeded = false, tmr = 0;
+    const apply = () => { clearTimeout(tmr); tmr = setTimeout(() => { rebuild(); cache(); warnMsg = ""; showStatus(); redraw(); publishSummary(); }, 60); };
+    ["kaizen", "outputs", "contacts", "config", "sensors", "waste", "clients", "orders"].forEach((c) =>
+      db.onValue(db.ref(d, ub + c), (snap) => { D[c] = snap.val() || {}; apply(); }, fail));
+    db.onValue(db.query(db.ref(d, ub + "stops"), db.orderByChild("start"), db.startAt(T() - 35 * DAY)), (snap) => {
+      const v = snap.val();
+      if (!v && DEMOS[UNIT] && !seeded) { seeded = true; replaceAll(demoData()); return; }
+      D.stops = v || {}; apply();
+    }, fail);
+    db.onValue(db.ref(d, "summaries"), (s) => { SUMS = s.val() || {}; if (location.hash === "#units") drawUnits(); });
+  } catch (e) { cloudState = "error"; onCloudErr(e); }
+}
+function showStatus() {
+  const s = !FIREBASE ? (DEMOS[UNIT] ? "sample data is simulated; " : "") + "saved on this device only"
+    : {live: "● live, shared with every phone on this link", offline: "○ offline: keep this page open, taps sync when the network is back",
+       connecting: "connecting…", error: "live sharing is not working"}[cloudState];
+  $("tagline").textContent = `${uName()} · ${LOOMS} looms, 2 shifts · ${s}` + (warnMsg ? ` · ⚠ ${warnMsg}` : "");
+  $("tagline").style.color = warnMsg || cloudState === "error" ? "var(--r)" : "";
+  drawCloudInfo();
+}
+// redraw after data arrives from another phone, but never under someone's fingers while they type
+let pending = false;
+function redraw() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && location.hash !== "#andon") { pending = true; return; }
+  route();
+}
+document.addEventListener("focusout", () => { if (pending) { pending = false; setTimeout(redraw, 0); } });
+window.addEventListener("storage", (e) => { if (e.key === KEY && !cloud) { load(); redraw(); } });
+
+const openStops = (n) => S.stops.filter((s) => s.loom === n && s.end === null).sort((a, b) => a.start - b.start);
+const openStop = (n) => openStops(n)[0];
+const OPEN_CAP = 12 * HR;   // an open stop longer than a shift is probably a missed START; don't count it beyond that
+const within = (a, b) => S.stops.map((s) => ({...s, s0: Math.max(s.start, a), s1: Math.min(s.end ?? Math.min(T(), s.start + OPEN_CAP), b)})).filter((s) => s.s1 > s.s0);
+// minutes of [a,b) falling in the Day shift (06:00-18:00) and the Night shift, split at the shift change
+function shiftSplit(a, b) { const o = {Day: 0, Night: 0}; let t = a;
+  while (t < b) { const d = new Date(t), h = d.getHours(); const nx = new Date(d); nx.setMinutes(0, 0, 0); nx.setHours(h < 6 ? 6 : h < 18 ? 18 : 30);
+    const e = Math.min(b, +nx); o[isDay(t) ? "Day" : "Night"] += (e - t) / MIN; t = e; } return o; }
+
+// ---------- AI: words -> cause (character tri-gram similarity, like the Python TF-IDF model) ----------
+const grams = (t) => { const g = new Map(); const s = ` ${t.toLowerCase()} `; for (let i = 0; i < s.length - 2; i++) { const k = s.slice(i, i + 3); g.set(k, (g.get(k) || 0) + 1); } return g; };
+const MODEL = Object.fromEntries(Object.entries(PHRASES).map(([c, p]) => [c, grams(p)]));
+function guess(text) {
+  const q = grams(text); let best = "", score = 0, total = 0;
+  for (const [c, g] of Object.entries(MODEL)) { let s = 0; for (const [k, v] of q) if (g.has(k)) s += Math.min(v, g.get(k)); total += s; if (s > score) { score = s; best = c; } }
+  const conf = total ? score / total : 0;
+  return conf >= 0.3 && score >= 3 ? {cause: best, conf} : {cause: "", conf};
+}
+
+// ---------- router ----------
+const VIEWS = ["operator", "andon", "owner", "units", "orders", "waste", "weavers", "kaizen", "setup"];
+function route() {
+  const h = location.hash.slice(1), qm = /^operator-(\d+)$/.exec(h);
+  if (qm && +qm[1] >= 1 && +qm[1] <= LOOMS) {   // QR sticker link: open that loom once, then remember it on this phone
+    $("loom").value = qm[1]; rememberLoom(); lastMsg = "";
+    try { history.replaceState(null, "", location.pathname + location.search + "#operator"); } catch (e) {}
+  }
+  const v = qm ? "operator" : VIEWS.includes(h) ? h : "operator";
+  if (v !== "andon" && document.body.classList.contains("tv")) tv(false);
+  VIEWS.forEach((x) => $("v-" + x).classList.toggle("on", x === v));
+  [...$("nav").children].forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + v));
+  ({operator: drawOperator, andon: drawAndon, owner: drawOwner, units: drawUnits, orders: drawOrders, waste: drawWaste, weavers: drawWeavers, kaizen: drawKaizen, setup: drawSetup})[v]();
+}
+
+// ---------- 1. Operator ----------
+const rememberLoom = () => { try { localStorage.setItem("loompulse-loom", $("loom").value); } catch (e) {} };
+try { const l = localStorage.getItem("loompulse-loom"); if (l) $("loom").value = l; $("who").value = localStorage.getItem("loompulse-who") || ""; } catch (e) {}
+const sensorOf = (n) => S.sensors["L" + n];
+const sensorOn = (n) => { const s = sensorOf(n); return !!s && T() - s.at < SENSOR_OK; };
+const manualStop = (n) => { load(); if (!openStop(n)) write("stops", uid(), tidy({loom: n, start: T(), who: $("who").value.trim()})); lastMsg = ""; drawOperator(); };
+function drawOperator() {
+  const n = +$("loom").value, o = openStop(n), sen = sensorOn(n);
+  const toast = lastMsg ? `<div class="toast">${esc(lastMsg)}</div>` : "", sp = sen ? ` <span class="pill g">● Sensor on</span>` : "";
+  if (!o) {
+    $("opstate").innerHTML = `<span class="pill g">${esc(lx("running"))}</span>${sp}`;
+    $("oppanel").innerHTML = sen
+      ? `<h3 style="margin-top:0">${esc(lx("isRunning").replace(/\{n\}/g, n))}</h3><p class="muted">The sensor records every stop by itself. When the loom stops, this screen asks for the reason.</p>
+        <button class="btn" id="bstop" style="width:100%;margin-top:12px">Sensor missed a stop? Record it by hand</button>${toast}`
+      : `<h3 style="margin-top:0">${esc(lx("isRunning").replace(/\{n\}/g, n))}</h3><p class="muted">${LANG === "en" ? "" : esc(lx1("tapHint")) + "<br>"}${TR.tapHint[4]}</p>
+        <button class="btn big stop" id="bstop">${esc(lx("stop"))}</button>${toast}`;
+    $("bstop").onclick = () => manualStop(n);
+    return;
+  }
+  const mins = Math.round((T() - o.start) / MIN), col = o.cause === "yarn" ? "a" : "r";
+  $("opstate").innerHTML = `<span class="pill ${col}">${esc(lx("stopped"))} ${mins} min · ${esc(label(o.cause))}</span>${sp}`;
+  const auto = sen && o.src === "sensor";
+  $("oppanel").innerHTML = `<h3 style="margin-top:0">${esc(lx("why"))}</h3>
+    <div class="grid2">${Object.entries(CAUSES).map(([c, [kn, en]]) => `<button class="btn cause ${o.cause === c ? "on" : ""}" data-c="${c}">${cl(c) ? `<b>${cl(c)}</b><span>${en}</span>` : `<b>${en}</b>`}</button>`).join("")}</div>
+    <div style="margin-top:14px"><label for="say">${LANG === "en" ? "" : esc(lx1("say")) + " · "}AI: type the reason in any language</label><input id="say" type="text" placeholder="nool mugiditu"></div>
+    <div id="aiout"></div>
+    ${auto ? `<p class="muted" style="margin-top:14px">The sensor will mark the loom running when it starts again.</p><button class="btn" id="bstart" style="width:100%">Mark running by hand</button>`
+      : `<button class="btn big start" id="bstart">${esc(lx("start"))}</button>`}${toast}`;
+  const setCause = (c, msg) => { load(); const o = openStop(n); if (o) { write("stops", o.id, {cause: c}, true); lastMsg = msg + label(c); } drawOperator(); };
+  $("oppanel").querySelectorAll(".cause").forEach((b) => b.onclick = () => setCause(b.dataset.c, "Reason saved: "));
+  $("say").oninput = (e) => {
+    const g = guess(e.target.value);
+    $("aiout").innerHTML = !e.target.value ? "" : g.cause
+      ? `<button class="btn" id="aiok" style="width:100%;margin-top:8px">AI understood: <b>${esc(label(g.cause))}</b> (${Math.round(g.conf * 100)}% sure). Tap to save</button>`
+      : `<p class="muted">Not sure yet. Keep typing or tap a reason above.</p>`;
+    if (g.cause) $("aiok").onclick = () => setCause(g.cause, "AI saved: ");
+  };
+  $("bstart").onclick = () => {   // closes every open stop on this loom, in case two phones both tapped STOP
+    load(); const os = openStops(n), end = T();
+    os.forEach((s) => write("stops", s.id, {end}, true));
+    lastMsg = os.length ? `Loom ${n} running again after ${Math.round((end - os[0].start) / MIN)} min.` : ""; drawOperator(); };
+}
+$("loom").onchange = () => { lastMsg = ""; rememberLoom(); drawOperator(); };
+$("who").onchange = () => { try { localStorage.setItem("loompulse-who", $("who").value); } catch (e) {} };
+
+// ---------- 2. Andon ----------
+const SHORT = {yarn: "Yarn", thread: "Thread", power: "Power", absent: "Absent", fault: "Fault", design: "Design", rework: "Rework"};
+const hm = (m) => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+const waNum = (p) => { let d = String(p || "").replace(/\D/g, ""); if (d.length === 10) d = "91" + d; return d.length >= 11 && d.length <= 15 ? d : ""; };
+function board() {
+  return Array.from({length: LOOMS}, (_, i) => { const o = openStop(i + 1);
+    if (!o) return {n: i + 1, col: "g", mins: 0, cause: ""};
+    const mins = Math.max(0, Math.floor((T() - o.start) / MIN));
+    return {n: i + 1, col: mins >= STALE ? "x" : o.cause === "yarn" ? "a" : "r", mins, cause: o.cause}; });
+}
+function alerts(b) {
+  const out = [], now = T(), A = (key, lvl, text, to) => out.push({key, lvl, text, to});
+  b.filter((x) => x.col === "x").forEach((x) => A("stale" + x.n, "high", `Loom ${x.n} has shown stopped for ${hm(x.mins)}. Was START missed? Check the loom and close the stop.`, ["sup"]));
+  b.filter((x) => (x.col === "r" || x.col === "a") && x.mins >= 10).forEach((x) => { const hi = x.mins >= 30, r = ROLE[x.cause] || "sup";
+    A(`stop${x.n}-${hi}`, hi ? "high" : "med", `Loom ${x.n} stopped ${hm(x.mins)} (${label(x.cause)}). Send ${ROLES[r].toLowerCase()}${hi ? " and tell the owner" : ""}.`, hi ? [r, "owner"] : [r]); });
+  const recent = S.stops.filter((s) => s.start > now - 8 * HR);
+  for (let n = 1; n <= LOOMS; n++) {
+    const mine = recent.filter((s) => s.loom === n);
+    const k = mine.filter((s) => s.cause === "thread" || s.cause === "fault").length;
+    if (k >= 4) A("rep" + n, "med", `Loom ${n} had ${k} thread or machine stops in 8 h. Check the machine.`, ["maint"]);
+    const u = mine.filter((s) => !s.cause && s.end !== null).length;
+    if (u >= 2) A("nr" + n, "med", `Loom ${n}: ${u} stops in 8 h closed with no reason. Ask the operator to pick one.`, ["sup"]);
+  }
+  for (let n = 1; n <= LOOMS; n++) { const s = sensorOf(n); if (s && T() - s.at >= SENSOR_OK) { const m = Math.floor((T() - s.at) / MIN);
+    A("sen" + n, m >= 30 ? "high" : "med", `Loom ${n} sensor offline for ${hm(m)}. Check its power and WiFi; operators use STOP and START by hand until then.`, ["maint"]); } }
+  const y = recent.filter((s) => s.cause === "yarn").length;
+  if (y >= 2) A("yarn", "med", `${y} yarn stops in 8 h. Get warps and weft ready before the next shift (Just-in-Time).`, ["yarn"]);
+  return out.sort((p, q) => (p.lvl === "high" ? 0 : 1) - (q.lvl === "high" ? 0 : 1));
+}
+const waBtn = (role, text) => { const n = waNum(S.contacts[role]), when = new Date(T()).toLocaleTimeString("en-IN", {hour: "2-digit", minute: "2-digit"});
+  return n ? `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(`LoomPulse · ${uName()} · ${when}\n${text}`)}">WhatsApp ${esc(ROLES[role])}</a>`
+    : `<a class="wa off" href="#setup">Add ${esc(ROLES[role])}'s number</a>`; };
+// sound: a short beep for each new stop, a higher triple beep for a new urgent alert
+let actx = null, soundOn = false;
+function beep(times, urgent) {
+  if (!soundOn || !actx) return;
+  for (let i = 0; i < times; i++) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.35;
+    o.type = "square"; o.frequency.value = urgent ? 1100 : 880;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.3); }
+}
+function sound(on) {
+  soundOn = on;
+  if (on) try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); beep(1); } catch (e) { soundOn = false; }
+  $("bsound").textContent = soundOn ? "🔔 Sound on" : "🔕 Sound off"; $("bsound").setAttribute("aria-pressed", soundOn);
+}
+$("bsound").onclick = () => sound(!soundOn);
+let seenStops = null, seenHigh = null;
+function drawAndon() {
+  load();
+  const b = board(), n = (c) => b.filter((x) => x.col === c).length;
+  const cols = Math.min(LOOMS, Math.max(6, Math.ceil(Math.sqrt(LOOMS * 1.9)))), tl = $("tiles");
+  tl.classList.toggle("many", LOOMS > 24); tl.style.setProperty("--cols", cols); tl.style.setProperty("--rows", Math.ceil(LOOMS / cols));
+  $("ansum").textContent = `${n("g")} running · ${n("r")} stopped · ${n("a")} waiting for yarn` + (n("x") ? ` · ${n("x")} to check` : "");
+  $("tiles").innerHTML = b.map((x) => `<div class="tile ${x.col}${(x.col === "r" || x.col === "a") && x.mins < 2 ? " new" : ""}">L${x.n}<small>${x.col === "g" ? "OK" : x.col === "x" ? "Check" : x.mins + " min"}</small>` +
+    (x.col === "g" ? "" : `<small>${SHORT[x.cause] || "No reason"}</small>`) + (sensorOf(x.n) && !sensorOn(x.n) ? `<small>⚠ Sensor</small>` : "") + `</div>`).join("");
+  const a = alerts(b);
+  const cap = document.body.classList.contains("tv") ? 6 : 12, more = a.length - cap;
+  $("alerts").innerHTML = a.length ? a.slice(0, cap).map((x) => `<div class="alert ${x.lvl}">${esc(x.text)}<div>${x.to.map((r) => waBtn(r, x.text)).join("")}</div></div>`).join("") + (more > 0 ? `<p class="muted">…and ${more} more alerts.</p>` : "") : `<p class="muted">All good.</p>`;
+  const clock = new Date(T()).toLocaleTimeString("en-IN", {hour: "2-digit", minute: "2-digit"});
+  $("anupd").textContent = "updated " + clock; $("anclock").textContent = clock;
+  const open = new Set(S.stops.filter((s) => s.end === null).map((s) => s.id)), high = new Set(a.filter((x) => x.lvl === "high").map((x) => x.key));
+  if (seenStops) { if ([...open].some((id) => !seenStops.has(id))) beep(2); else if ([...high].some((k) => !seenHigh.has(k))) beep(3, true); }
+  seenStops = open; seenHigh = high;
+}
+setInterval(() => { if (location.hash === "#andon") drawAndon(); }, 10000);
+// TV mode: full screen, big tiles, sound on, screen kept awake
+let wake = null;
+const keepAwake = async () => { try { if (!wake || wake.released) wake = await navigator.wakeLock.request("screen"); } catch (e) {} };
+async function tv(on) {
+  document.body.classList.toggle("tv", on);
+  if (on) { sound(true); try { await document.documentElement.requestFullscreen(); } catch (e) {} keepAwake(); }
+  else { try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {} try { await wake?.release(); } catch (e) {} wake = null; }
+  if (location.hash === "#andon") drawAndon();
+}
+$("btv").onclick = () => tv(true); $("btvx").onclick = () => tv(false);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("tv")) tv(false); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (document.body.classList.contains("tv")) keepAwake(); if (location.hash === "#andon") drawAndon(); });
+
+// ---------- 3. Owner ----------
+let days = 7;
+$("seg").innerHTML = [[1, "Last 24 h"], [7, "7 days"], [28, "4 weeks"]].map(([d, t]) => `<button class="btn" data-d="${d}">${t}</button>`).join("");
+$("seg").onclick = (e) => { const d = e.target.closest("button")?.dataset.d; if (d) { days = +d; drawOwner(); } };
+function drawOwner() {
+  [...$("seg").children].forEach((b) => b.classList.toggle("on", +b.dataset.d === days));
+  const now = T(), from = now - days * DAY, st = within(from, now);
+  const first = S.stops.reduce((m, s) => Math.min(m, s.start), now), span = Math.max(1 / 24, Math.min(days, (now - first) / DAY)), total = span * 1440 * LOOMS;   // only the days with data
+  const byC = {}, byL = {}, cnt = {}, sh = {Day: 0, Night: 0};
+  st.forEach((s) => { const m = (s.s1 - s.s0) / MIN; byC[s.cause || "none"] = (byC[s.cause || "none"] || 0) + m; byL[s.loom] = (byL[s.loom] || 0) + m; cnt[s.loom] = (cnt[s.loom] || 0) + 1; const p = shiftSplit(s.s0, s.s1); sh.Day += p.Day; sh.Night += p.Night; });
+  const lost = Object.values(byC).reduce((a, b) => a + b, 0), sarees = lost / 1440 * PER_DAY;
+  const fromDay = new Date(from - new Date().getTimezoneOffset() * MIN).toISOString().slice(0, 10), made = S.outputs.filter((o) => o.day >= fromDay).reduce((a, o) => a + o.sarees, 0);
+  const day = 100 - 200 * sh.Day / total, night = 100 - 200 * sh.Night / total;
+  $("kpis").innerHTML = [["Looms running", (100 - 100 * lost / total).toFixed(1) + "%"], [`Sarees lost (of ${Math.round(span * LOOMS * PER_DAY)} possible)` + (made ? ` · ${made} counted made` : ""), sarees.toFixed(1)],
+    ["Money lost", inr(sarees * RS)], ["Night vs day running", `${night.toFixed(1)}% <small class="muted">vs ${day.toFixed(1)}%</small>`]]
+    .map(([k, v]) => `<div class="kpi"><span class="muted">${k}</span><b>${v}</b></div>`).join("");
+  const par = Object.entries(byC).sort((a, b) => b[1] - a[1]), top = par[0];
+  $("fix").innerHTML = top ? `<b>Fix first: ${esc(label(top[0]))}</b> · ${Math.round(100 * top[1] / lost)}% of stop time<br>ಮೊದಲು ಸರಿಪಡಿಸಿ: ${CAUSES[top[0]]?.[0] || ""}<br>${TIPS[top[0]] || ""}` : "No stops recorded yet.";
+  $("pareto").innerHTML = par.map(([c, m], i) => `<div class="bar"><span>${esc(label(c))}</span><div class="track"><div class="fill ${i ? "" : "top"}" style="width:${100 * m / par[0][1]}%"></div></div><span style="text-align:right">${(m / 60).toFixed(0)} h</span></div>`).join("");
+  $("gain").innerHTML = par.length ? `<table><thead><tr><th>If you remove</th><th>Sarees a day</th><th>₹ a month</th></tr></thead><tbody>` +
+    par.map(([c, m]) => { const g = m / span / 1440 * PER_DAY; return `<tr><td>${esc(label(c))}</td><td>+${g.toFixed(1)}</td><td>${inr(g * 30 * RS)}</td></tr>`; }).join("") +
+    `</tbody></table><p class="tag">If every stop of that cause were removed; halving them gives half. Money is the sale value of the extra sarees.</p>` : "";
+  const sens = Object.values(S.sensors), on = sens.filter((x) => now - x.at < SENSOR_OK).length;
+  $("src").textContent = sens.length ? `${on} of ${LOOMS} looms measured by sensors right now${sens.length > on ? ` (${sens.length - on} sensor${sens.length - on > 1 ? "s" : ""} offline)` : ""}; the rest come from operator taps.`
+    : "All figures come from operator taps. Add loom sensors (Setup) to measure running time directly.";
+  // AI forecast: average stop minutes per loom at each hour of day (last 4 weeks), summed over the next 12 hours
+  const hist = within(now - 28 * DAY, now), perLH = {};
+  hist.forEach((s) => { for (let t = s.s0; t < s.s1;) { const d = new Date(t); d.setMinutes(60, 0, 0); const e = Math.min(s.s1, +d), k = s.loom + "-" + new Date(t).getHours(); perLH[k] = (perLH[k] || 0) + (e - t) / MIN; t = e; } });
+  const histDays = Math.max(1, Math.min(28, (now - first) / DAY));
+  const risk = Array.from({length: LOOMS}, (_, i) => { let m = 0; for (let k = 1; k <= 12; k++) m += (perLH[(i + 1) + "-" + new Date(now + k * HR).getHours()] || 0) / histDays; return [i + 1, m]; }).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  $("risk").innerHTML = risk.map(([n, m]) => `<div class="bar"><span>Loom ${n}</span><div class="track"><div class="fill" style="background:var(--silk);width:${risk[0][1] ? 100 * m / risk[0][1] : 0}%"></div></div><span style="text-align:right">${Math.round(m)}m</span></div>`).join("");
+  const rows = Array.from({length: LOOMS}, (_, i) => ({n: i + 1, k: cnt[i + 1] || 0, h: (byL[i + 1] || 0) / 60})).sort((a, b) => b.h - a.h);
+  const hs = rows.map((r) => r.h), mean = hs.reduce((a, b) => a + b, 0) / (hs.length || 1), sd = Math.sqrt(hs.reduce((a, b) => a + (b - mean) ** 2, 0) / (hs.length || 1)) || 1;
+  const fault = {}; st.filter((s) => s.cause === "fault").forEach((s) => fault[s.loom] = (fault[s.loom] || 0) + (s.s1 - s.s0) / HR);
+  const fm = Object.values(fault).reduce((a, b) => a + b, 0) / LOOMS;
+  const odd = new Set(rows.filter((r) => r.k && ((r.h - mean) / sd >= 1.5 || (fault[r.n] || 0) > 2.5 * fm)).map((r) => r.n));
+  $("looms").innerHTML = `<thead><tr><th>Loom</th><th>Stops</th><th>Stop h</th><th>Running</th><th>Sarees lost</th></tr></thead><tbody>` +
+    rows.filter((r, i) => (i < 6 && r.k) || odd.has(r.n)).map((r) => `<tr class="${odd.has(r.n) ? "flag" : ""}"><td>Loom ${r.n}</td><td>${r.k}</td><td>${r.h.toFixed(1)}</td><td>${(100 - 100 * r.h * 60 / (span * 1440)).toFixed(1)}%</td><td>${(r.h / 24 * PER_DAY).toFixed(1)}</td></tr>`).join("") + "</tbody>";
+  $("odd").textContent = odd.size ? `AI: unusual looms ${[...odd].map((n) => "L" + n).join(", ")} stop far more than the others. Plan maintenance.` : "";
+  const wk = [4, 3, 2, 1].map((w) => S.stops.filter((s) => s.cause === "yarn" && s.start >= now - w * 7 * DAY && s.start < now - (w - 1) * 7 * DAY).length);
+  const xm = 1.5, ym = wk.reduce((a, b) => a + b, 0) / 4, slope = wk.reduce((a, y, x) => a + (x - xm) * (y - ym), 0) / 5;
+  $("yarn").innerHTML = `Yarn stops per week, last 4 weeks: <b>${wk.join(", ")}</b>.<br>AI trend forecast for next week: <b>about ${Math.max(0, Math.round(ym + slope * 2.5))}</b> if nothing changes. Prepare warps and weft before the night shift.`;
+  drawTrend();
+}
+const trendSvg = $("trend");
+function drawTrend() {
+  const W = trendSvg.clientWidth, H = trendSvg.clientHeight; if (!W) return;
+  const now = T(), pts = [];
+  for (let d = 27; d >= 0; d--) { const a = now - (d + 1) * DAY, b = now - d * DAY; pts.push(within(a, b).reduce((s, x) => s + (x.s1 - x.s0) / HR, 0)); }
+  const mx = Math.max(...pts) * 1.1 || 1, x = (i) => 30 + i * (W - 40) / 27, y = (v) => H - 22 - v / mx * (H - 34);
+  trendSvg.innerHTML = `<line x1="30" x2="${W - 10}" y1="${H - 22}" y2="${H - 22}" stroke="var(--line)"/>
+    <text x="0" y="${y(mx / 1.1) + 4}" font-size="12" fill="var(--mut)">${Math.round(mx / 1.1)}h</text><text x="30" y="${H - 4}" font-size="12" fill="var(--mut)">4 weeks ago</text>
+    <text x="${W - 10}" y="${H - 4}" font-size="12" fill="var(--mut)" text-anchor="end">today</text>
+    <polyline fill="none" stroke="var(--zari)" stroke-width="3" points="${pts.map((v, i) => x(i) + "," + y(v)).join(" ")}"/>`;
+}
+new ResizeObserver(drawTrend).observe(trendSvg);
+
+// ---------- 3b. All units (KSIC, Sericulture Dept, loom makers) ----------
+const kpi = ([k, v]) => `<div class="kpi"><span class="muted">${k}</span><b>${v}</b></div>`;
+const ago = (t) => { const m = Math.floor((T() - t) / MIN); return m < 2 ? "now" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + " h ago" : Math.floor(m / 1440) + " d ago"; };
+function allSummaries() {
+  const out = {};
+  if (cloud) Object.entries(SUMS).forEach(([u, s]) => { if (s && s.looms) out[u] = s; });
+  else try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith("loompulse-v2-")) continue; const u = k.slice(13);
+      if (u !== UNIT) { const d = JSON.parse(localStorage.getItem(k)); if (d && d.stops) out[u] = summarize(Object.values(d.stops), d.sensors, d, u); } } } catch (e) {}
+  out[UNIT] = summarize(S.stops, S.sensors, D);
+  return out;
+}
+let NEED = 600; try { NEED = +localStorage.getItem("loompulse-need") || 600; } catch (e) {}
+$("need").value = NEED;
+function drawNeed(lostDay, cause) {
+  const pct = Math.round(100 * lostDay / NEED), top = Object.entries(cause).sort((a, b) => b[1] - a[1])[0];
+  $("uneed").innerHTML = `Capacity now: about ${Math.round(uLast.cap || 0)} sarees a day across these units.<br><b>Removing the recorded stops would give about ${Math.round(lostDay)} more sarees a day, ${pct}% of the ${NEED} needed.</b>` +
+    (top ? `<br>Biggest lever: ${esc(label(top[0] === "none" ? "" : top[0]))}, about ${top[1].toFixed(0)} sarees a day. ${esc(TIPS[top[0]] || "")}` : "") +
+    (lostDay < NEED ? `<br>The other ${Math.round(NEED - lostDay)} a day need more looms or faster, upgraded looms.` : "");
+}
+let uLast = {lost: 0, cause: {}};
+function drawUnits() {
+  const all = allSummaries(), ids = Object.keys(all).sort((a, b) => all[b].lostPerDay - all[a].lostPerDay), missing = Object.keys(DEMOS).filter((u) => !all[u]);
+  const sum = (f) => ids.reduce((a, u) => a + f(all[u]), 0), lostDay = sum((s) => s.lostPerDay), cause = {};
+  ids.forEach((u) => Object.entries(all[u].byCause || {}).forEach(([c, m]) => cause[c] = (cause[c] || 0) + m / 1440 * all[u].perDay));
+  $("ukpis").innerHTML = [[`Looms (${ids.length} unit${ids.length === 1 ? "" : "s"})`, sum((s) => s.looms).toLocaleString("en-IN")], ["Stopped now", sum((s) => s.stopped)], ["Capacity, sarees a day", sum((s) => s.capPerDay || 0).toFixed(0)], ["Sarees lost a day", lostDay.toFixed(1)]].map(kpi).join("");
+  uLast = {lost: lostDay, cause, cap: sum((s) => s.capPerDay || 0)}; drawNeed(lostDay, cause);
+  const link = (u, v) => `?unit=${encodeURIComponent(u)}#${v}`;
+  $("utable").innerHTML = `<thead><tr><th>Unit</th><th>Looms</th><th>Stopped now</th><th>Running (7 d)</th><th>Sarees lost a day</th><th>Top cause</th><th>Sensors on</th><th>Capacity a day</th><th>Orders open</th><th>Waste recovered</th><th>Updated</th></tr></thead><tbody>` +
+    ids.map((u) => { const s = all[u]; return `<tr><td><a href="${link(u, "owner")}">${esc(s.name)}</a>${u === UNIT ? " (this)" : ""}</td><td>${s.looms}</td><td>${s.stopped}</td><td>${s.runPct.toFixed(1)}%</td><td>${s.lostPerDay.toFixed(1)}</td><td>${esc(label(s.top === "none" ? "" : s.top))}</td><td>${s.sensorsOn} / ${s.looms}</td><td>${(s.capPerDay || 0).toFixed(1)}</td><td>${s.openQty || 0}</td><td>${s.recPct == null ? "–" : s.recPct + "%"}</td><td>${cloud ? ago(s.at) : "here"}</td></tr>`; }).join("") +
+    missing.map((u) => `<tr><td><a href="${link(u, "andon")}">${esc(DEMOS[u].name)}</a></td><td>${DEMOS[u].looms}</td><td colspan="9" style="text-align:left" class="muted">Not opened yet: tap the name to load sample data</td></tr>`).join("") + "</tbody>";
+  $("unote").textContent = cloud ? "Each unit sends a summary every couple of minutes while any of its screens is open." : "Without live sharing this lists only the units opened on this device.";
+  const cs = Object.entries(cause).sort((a, b) => b[1] - a[1]), cx = cs[0]?.[1] || 1;
+  $("ucause").innerHTML = cs.map(([c, v], i) => `<div class="bar"><span>${esc(label(c === "none" ? "" : c))}</span><div class="track"><div class="fill ${i ? "" : "top"}" style="width:${100 * v / cx}%"></div></div><span style="text-align:right">${v.toFixed(1)}</span></div>`).join("") || `<p class="muted">No stops recorded yet.</p>`;
+  const up = ids.flatMap((u) => (all[u].faultTop || []).map(([l, h]) => [all[u].name, l, h])).sort((a, b) => b[2] - a[2]).slice(0, 8), ux = up[0]?.[2] || 1;
+  $("uup").innerHTML = up.map(([nm, l, h]) => `<div class="bar" style="grid-template-columns:minmax(0,13em) minmax(0,1fr) 3.5em"><span>${esc(nm)} · L${l}</span><div class="track"><div class="fill" style="background:var(--r);width:${100 * h / ux}%"></div></div><span style="text-align:right">${h} h</span></div>`).join("") || `<p class="muted">No machine-fault stops in the last 7 days.</p>`;
+  $("ucopy").onclick = async () => {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = ids.map((u) => { const s = all[u]; return [q(s.name), s.looms, s.stopped, s.runPct.toFixed(1), s.lostPerDay.toFixed(1), q(label(s.top === "none" ? "" : s.top)), s.sensorsOn].join(","); });
+    try { await navigator.clipboard.writeText("unit,looms,stopped_now,running_pct_7d,sarees_lost_per_day,top_cause,sensors_on\n" + rows.join("\n")); $("ucopy").textContent = `Copied ${rows.length} units`; } catch (e) { $("ucopy").textContent = "Copy not allowed here"; }
+  };
+}
+$("need").oninput = () => { const v = Math.round(+$("need").value); if (v >= 1) { NEED = v; try { localStorage.setItem("loompulse-need", v); } catch (e) {} drawNeed(uLast.lost, uLast.cause); } };
+
+// ---------- 6. Orders and capacity: one loom -> this unit -> all units ----------
+const KIND = {sarees: "Sarees (shops, wedding orders)", seconds: "Seconds (defective sarees)", waste: "Silk waste and zari scrap"};
+$("ck").innerHTML = Object.entries(KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+const clientOf = (id) => S.clients.find((c) => c.id === id);
+const wagePer = () => { const v = (D.config || {}).wage; return v === undefined || v === "" ? 1000 : +v; };
+const bonusPct = () => { const v = (D.config || {}).bonus; return v === undefined || v === "" ? 20 : +v; };
+function drawOrders() {
+  const sm = summarize(S.stops, S.sensors, D), run = sm.runPct / 100, cap = sm.capPerDay;
+  const all = allSummaries(), allCap = Object.values(all).reduce((a, x) => a + (x.capPerDay || 0), 0), allLooms = Object.values(all).reduce((a, x) => a + x.looms, 0);
+  const top = Object.entries(sm.byCause).sort((a, b) => b[1] - a[1])[0], gain = top ? top[1] / 1440 * PER_DAY : 0;
+  $("ocap").innerHTML = `<div><span class="muted">One loom</span><b>${(PER_DAY * run).toFixed(2)}</b><span class="muted">sarees a day: ${PER_DAY} planned × ${(run * 100).toFixed(0)}% running</span></div>
+    <div><span class="muted">This unit, ${LOOMS} looms</span><b>${cap.toFixed(1)}</b><span class="muted">sarees a day</span></div>
+    <div><span class="muted">All units, ${allLooms} looms</span><b>${allCap.toFixed(1)}</b><span class="muted">sarees a day${cloud ? "" : " (units on this device)"}</span></div>`;
+  $("ocapnote").textContent = top ? `Running rate is from the last 7 days. Removing ${label(top[0] === "none" ? "" : top[0]).toLowerCase()} stops would add about ${gain.toFixed(1)} sarees a day to this unit.` : "";
+  const open = S.orders.filter((o) => !o.done).sort((a, b) => (a.due > b.due ? 1 : a.due < b.due ? -1 : 0));
+  let cum = 0;
+  const rows = open.map((o) => { cum += +o.qty; const days = cap > 0 ? cum / cap : Infinity, ready = cap > 0 ? ymd(T() + Math.ceil(days) * DAY) : "";
+    const late = !ready || ready > o.due, left = (new Date(o.due + "T18:00") - new Date(T())) / DAY, need = late && left > 0 ? cum / left - cap : 0;
+    return {o, ready, late, need}; });
+  const qty = open.reduce((a, o) => a + +o.qty, 0);
+  $("okpis").innerHTML = [["Open orders", open.length], ["Sarees ordered", qty], ["Capacity a day", cap.toFixed(1)], ["Days of work", cap > 0 ? (qty / cap).toFixed(1) : "–"]].map(kpi).join("");
+  const fmt = (d) => new Date(d + "T12:00").toLocaleDateString("en-IN", {day: "numeric", month: "short"});
+  $("otable").innerHTML = `<thead><tr><th>Due</th><th>Client</th><th>What</th><th>Sarees</th><th>Ready by</th><th>Status</th><th></th></tr></thead><tbody>` + rows.map(({o, ready, late, need}) => {
+    const c = clientOf(o.client), ph = c ? waNum(c.phone) : "", msg = `${uName()}: your order of ${o.qty} ${o.item || "sarees"} is planned to be ready by ${ready ? fmt(ready) : "a date we will confirm"}.`;
+    return `<tr><td>${fmt(o.due)}</td><td>${esc(c ? c.name + (c.place ? ", " + c.place : "") : "–")}</td><td>${esc(o.item || "")}</td><td>${o.qty}</td><td>${ready ? fmt(ready) : "–"}</td>
+      <td>${late ? `<span class="late">Late${need > 0 ? `: needs +${need.toFixed(1)} a day` : ""}</span>` : `<span class="ok">On time</span>`}</td>
+      <td><button class="btn mini odone" data-id="${esc(o.id)}" type="button">Delivered</button>${ph ? ` <a class="wa" style="margin:0" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(msg)}">Update client</a>` : ""}</td></tr>`; }).join("") + "</tbody>";
+  if (!open.length) $("otable").innerHTML = `<tbody><tr><td class="muted" style="text-align:left">No open orders. Add one below.</td></tr></tbody>`;
+  $("otable").querySelectorAll(".odone").forEach((b) => b.onclick = () => { write("orders", b.dataset.id, {done: true, doneAt: T()}, true); drawOrders(); });
+  $("onote").textContent = "Ready-by dates assume this unit's looms work on these orders in due-date order, at the running rate of the last 7 days. Late orders show how many more sarees a day would make them on time: fix stops (Owner) or move work to another unit (Units).";
+  const buyers = S.clients.filter((c) => c.kind === "sarees"), cur = $("oc").value;
+  $("oc").innerHTML = buyers.length ? buyers.map((c) => `<option value="${esc(c.id)}" ${c.id === cur ? "selected" : ""}>${esc(c.name)}${c.place ? ", " + esc(c.place) : ""}</option>`).join("") : `<option value="">Add a client first</option>`;
+  $("odue").value ||= ymd(T() + 14 * DAY);
+  $("clist").innerHTML = S.clients.length ? `<table style="margin-top:12px"><tbody>` + S.clients.map((c) => `<tr><td>${esc(c.name)}<br><span class="muted">${esc(c.place || "")} · ${esc(KIND[c.kind] || "")}${c.phone ? " · " + esc(c.phone) : ""}</span></td><td><button class="btn mini cdel" type="button" data-id="${esc(c.id)}">Remove</button></td></tr>`).join("") + `</tbody></table>` : "";
+  $("clist").querySelectorAll(".cdel").forEach((b) => b.onclick = () => { write("clients", b.dataset.id, null); drawOrders(); });
+}
+$("oform").onsubmit = (e) => { e.preventDefault();
+  const o = tidy({client: $("oc").value, item: $("oi").value.trim(), qty: Math.round(+$("oq").value), due: $("odue").value, at: T()});
+  if (!o.client) { $("omsg").textContent = "Add the client first (next box)."; $("cnm").focus(); return; }
+  if (!(o.qty >= 1) || !o.due) { $("omsg").textContent = "Enter the number of sarees and the due date."; return; }
+  write("orders", uid(), o); $("oi").value = ""; $("omsg").textContent = `Order added: ${o.qty} sarees due ${o.due}.`; drawOrders(); };
+$("cform").onsubmit = (e) => { e.preventDefault();
+  const name = $("cnm").value.trim(), ph = $("cph").value.trim();
+  if (!name) { $("cmsg").textContent = "Enter the client's name."; $("cnm").focus(); return; }
+  if (ph && !waNum(ph)) { $("cmsg").textContent = "Phone: 10 digits, or country code + number."; return; }
+  write("clients", uid(), tidy({name, place: $("cpl").value.trim(), phone: waNum(ph), kind: $("ck").value}));
+  $("cnm").value = $("cpl").value = $("cph").value = ""; $("cmsg").textContent = `Added ${name}.`; document.activeElement.blur(); drawOrders(); };
+
+// ---------- 7. Waste: detect, reuse, recycle, eliminate ----------
+$("wt").innerHTML = Object.entries(WT).map(([k, v]) => `<option value="${k}">${v.en}</option>`).join("");
+const wasteMonth = () => S.waste.filter((w) => w.day >= monthStart());
+function wasteForm() {   // routes, unit, tip and the ₹ worth follow the chosen type
+  const t = $("wt").value, w = WT[t], r0 = $("wr").value, cfg = D.config || {};
+  $("wr").innerHTML = routesFor(t).map((r) => `<option value="${r}" ${r === r0 ? "selected" : ""}>${ROUTES[r]}</option>`).join("");
+  $("lwq").textContent = w.unit === "kg" ? "Kg" : "Sarees"; $("wq").step = w.unit === "kg" ? "0.05" : "1";
+  const bs = S.clients.filter((c) => c.kind === (t === "seconds" ? "seconds" : "waste")), b0 = $("wb").value;
+  $("wb").innerHTML = `<option value="">–</option>` + bs.map((c) => `<option value="${esc(c.id)}" ${c.id === b0 ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  $("wb").disabled = $("wr").value !== "sell";
+  $("wv").value = Math.round(worth(t, $("wr").value, +$("wq").value || 0, cfg));
+  $("wtip").textContent = `Reuse: ${w.reuse} Sell: ${w.sell}`;
+}
+["wt", "wr", "wq"].forEach((id) => $(id).addEventListener("input", wasteForm));
+function drawWaste() {
+  const cfg = D.config || {}, W = wasteMonth(), kept = W.filter((w) => w.route !== "thrown");
+  const kg = W.filter((w) => WT[w.type] && WT[w.type].unit === "kg" && w.type !== "pack").reduce((a, w) => a + w.qty, 0), secs = W.filter((w) => w.type === "seconds").reduce((a, w) => a + w.qty, 0);
+  const cAll = W.reduce((a, w) => a + costOf(w, cfg), 0), cKept = kept.reduce((a, w) => a + costOf(w, cfg), 0);
+  const recovered = kept.reduce((a, w) => a + (+w.value || 0), 0), missed = W.filter((w) => w.route === "thrown").reduce((a, w) => a + w.qty * rateOf(w.type, cfg), 0);
+  const made = S.outputs.filter((o) => o.day >= monthStart()).reduce((a, o) => a + o.sarees, 0);
+  $("wkpis").innerHTML = [["Silk and zari waste", kg.toFixed(1) + " kg" + (secs ? ` <small class="muted">+ ${secs} seconds</small>` : "")], ["Added to bottom line", inr(recovered)],
+    ["Still thrown away", inr(missed) + ` <small class="muted">could be earned</small>`], ["Waste value recovered", cAll ? Math.round(100 * cKept / cAll) + "%" : "–"]].map(kpi).join("");
+  const byT = {}; W.forEach((w) => byT[w.type] = (byT[w.type] || 0) + costOf(w, cfg));
+  const byM = {}; W.filter((w) => w.route === "thrown").forEach((w) => byM[w.type] = (byM[w.type] || 0) + w.qty * rateOf(w.type, cfg));
+  const thrownTop = (Object.entries(byM).sort((a, b) => b[1] - a[1])[0] || ["yarn"])[0];
+  const tt = Object.entries(byT).sort((a, b) => b[1] - a[1]), t0 = tt[0], buyers = S.clients.filter((c) => c.kind === "waste" || c.kind === "seconds").map((c) => c.name);
+  $("wfix").innerHTML = t0 ? `<b>Eliminate first: ${esc(WT[t0[0]].en)}</b> · ${inr(t0[1])} at cost this month<br>Reuse: ${esc(WT[t0[0]].reuse)}<br>` +
+    (missed > 0 ? `Sell what is still thrown away (${inr(missed)} this month). ${esc(WT[thrownTop].sell)} ${buyers.length ? "Local buyers: " + esc(buyers.join(", ")) + "." : "Add local buyers in Orders."}` : "Nothing thrown away this month.")
+    : "No waste logged this month. Log yarn ends, thrums, zari scrap and defective sarees below.";
+  const bar = (rows, colour) => { const mx = rows[0] ? rows[0][1] : 1; return rows.map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><div class="track"><div class="fill" style="background:${colour};width:${mx ? 100 * v / mx : 0}%"></div></div><span style="text-align:right">${v >= 1e5 ? "₹" + (v / 1e5).toFixed(1) + "L" : v >= 1000 ? "₹" + (v / 1000).toFixed(1) + "k" : "₹" + Math.round(v)}</span></div>`).join("") || `<p class="muted">Nothing logged yet.</p>`; };
+  const byR = {}; W.forEach((w) => byR[w.route] = (byR[w.route] || 0) + costOf(w, cfg));
+  $("wroute").innerHTML = bar(Object.entries(byR).sort((a, b) => b[1] - a[1]).map(([k, v]) => [ROUTES[k] || k, v]), "var(--silk)");
+  $("wtype").innerHTML = bar(tt.map(([k, v]) => [WT[k].en, v]), "var(--zari)");
+  // which looms waste the most yarn, and do they also break threads most?
+  const ms = new Date(monthStart() + "T00:00").getTime(), br = {}, wk = {};
+  S.stops.filter((s) => s.cause === "thread" && s.start >= ms).forEach((s) => br[s.loom] = (br[s.loom] || 0) + 1);
+  W.filter((w) => ["yarn", "thrums", "pirn"].includes(w.type)).forEach((w) => wk[w.loom] = (wk[w.loom] || 0) + w.qty);
+  const lr = Object.keys(wk).map((n) => [+n, wk[n], br[n] || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  $("wlooms").innerHTML = lr.length ? `<thead><tr><th>Loom</th><th>Yarn waste</th><th>Thread breaks</th><th>₹ at cost</th></tr></thead><tbody>` +
+    lr.map(([n, k, b]) => `<tr><td>Loom ${n}</td><td>${k.toFixed(2)} kg</td><td>${b}</td><td>${inr(k * cfgNum(cfg, "yarnCost", RATE_DEF.yarnCost))}</td></tr>`).join("") + "</tbody>" : "";
+  const topB = Object.entries(br).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => +x[0]), both = lr.slice(0, 3).map((x) => x[0]).filter((n) => topB.includes(n));
+  $("wlink").textContent = both.length ? `Loom ${both.join(", ")} ${both.length > 1 ? "have" : "has"} both the most yarn waste and the most thread breaks. Check yarn quality and loom tension there to cut both.` : lr.length ? "" : "Log waste with the loom number to see which looms waste the most yarn.";
+  // environment report
+  const pwr = within(ms, T()).filter((s) => s.cause === "power").reduce((a, s) => a + (s.s1 - s.s0) / HR, 0);
+  const land = W.filter((w) => w.route === "thrown" && WT[w.type] && WT[w.type].unit === "kg").reduce((a, w) => a + w.qty, 0), sold = W.filter((w) => w.type === "seconds" && w.route !== "thrown").reduce((a, w) => a + w.qty, 0);
+  const month = new Date(T()).toLocaleDateString("en-IN", {month: "long", year: "numeric"});
+  const env = [["Sarees counted", made], ["Silk and zari waste", kg.toFixed(1) + " kg"], ["Waste per saree", made ? Math.round(kg / made * 1000) + " g" : "count sarees in Setup"],
+    ["Waste value recovered", cAll ? Math.round(100 * cKept / cAll) + "%" : "–"], ["Sent to landfill", land.toFixed(1) + " kg"], ["Defective sarees mended or sold", sold], ["Stop hours from power cuts", pwr.toFixed(0) + " h"]];
+  $("env").innerHTML = `<p class="muted">${esc(uName())} · ${month}</p><table><tbody>` + env.map(([k, v]) => `<tr><td>${k}</td><td>${esc(String(v))}</td></tr>`).join("") + `</tbody></table>`;
+  $("envcopy").onclick = async () => { try { await navigator.clipboard.writeText(`LoomPulse environment report · ${uName()} · ${month}\n` + env.map(([k, v]) => `${k}: ${v}`).join("\n")); $("envcopy").textContent = "Copied"; } catch (e) { $("envcopy").textContent = "Copy not allowed here"; } };
+  $("rfields").innerHTML = [["yarnCost", "Silk yarn cost (₹ a kg)", RATE_DEF.yarnCost], ["zariCost", "Zari cost (₹ a kg)", RATE_DEF.zariCost]].concat(Object.entries(WT).map(([k, v]) => ["rate_" + k, `${v.en}: sale value (₹ a ${v.unit === "kg" ? "kg" : "saree"})`, v.rate]))
+    .map(([k, lb, df]) => `<div><label for="r-${k}">${esc(lb)}</label><input id="r-${k}" data-k="${k}" type="number" min="0" step="10" value="${cfgNum(cfg, k, df)}"></div>`).join("");
+  $("wlist").innerHTML = W.length ? `<thead><tr><th>Day</th><th>Loom</th><th>What</th><th>Qty</th><th>Where</th><th>Worth</th><th></th></tr></thead><tbody>` + W.slice(0, 15).map((w) =>
+    `<tr><td>${esc(w.day.slice(5))}</td><td>${w.loom}</td><td>${esc(WT[w.type] ? WT[w.type].en : w.type)}</td><td>${w.qty}${WT[w.type] && WT[w.type].unit === "kg" ? " kg" : ""}</td><td>${esc(ROUTES[w.route] || "")}</td><td>${inr(+w.value || 0)}</td><td><button class="btn mini wdel" type="button" data-id="${esc(w.id)}">Remove</button></td></tr>`).join("") + "</tbody>" : "";
+  $("wlist").querySelectorAll(".wdel").forEach((b) => b.onclick = () => { write("waste", b.dataset.id, null); drawWaste(); });
+  $("wd").value ||= ymd(T()); wasteForm();
+}
+$("wform").onsubmit = (e) => { e.preventDefault();
+  const w = tidy({day: $("wd").value, loom: +$("wl").value, type: $("wt").value, qty: +$("wq").value, route: $("wr").value, buyer: $("wr").value === "sell" ? $("wb").value : "", value: Math.round(+$("wv").value || 0), at: T()});
+  if (!w.day || w.day > ymd(T())) { $("wmsg").textContent = "Pick today or an earlier day."; return; }
+  if (!(w.qty > 0)) { $("wmsg").textContent = "Enter how much."; return; }
+  write("waste", uid(), w); $("wmsg").textContent = `Saved: ${w.qty} ${WT[w.type].unit} ${WT[w.type].en.toLowerCase()}, ${ROUTES[w.route].toLowerCase()}.`; drawWaste(); };
+$("rform").onsubmit = (e) => { e.preventDefault();
+  $("rfields").querySelectorAll("input").forEach((i) => { const v = +i.value; if (v > 0) write("config", i.dataset.k, v); });
+  $("rmsg").textContent = "Rates saved."; document.activeElement.blur(); drawWaste(); };
+
+// ---------- 8. Weavers: pay, bonus from waste money, in their language ----------
+function weaverMonth() {
+  const m0 = monthStart(), outs = S.outputs.filter((o) => o.day >= m0 && o.weaver), recovered = wasteMonth().filter((w) => w.route !== "thrown").reduce((a, w) => a + (+w.value || 0), 0);
+  const pool = recovered * bonusPct() / 100, total = outs.reduce((a, o) => a + o.sarees, 0), ms = new Date(m0 + "T00:00").getTime(), by = {};
+  const get = (n) => by[n] || (by[n] = {sarees: 0, stops: 0, why: 0});
+  outs.forEach((o) => get(o.weaver).sarees += o.sarees);
+  S.stops.filter((s) => s.start >= ms && s.who && s.end !== null).forEach((s) => { const b = get(s.who); b.stops++; if (s.cause) b.why++; });
+  Object.values(by).forEach((b) => { b.pay = b.sarees * wagePer(); b.bonus = total ? pool * b.sarees / total : 0; });
+  return {by, pool};
+}
+function drawWeavers() {
+  const {by, pool} = weaverMonth(), names = Object.keys(by).sort();
+  let cur = $("wsel").value; if (!cur) try { cur = localStorage.getItem("loompulse-weaver") || $("who").value; } catch (e) {}
+  $("wsel").innerHTML = names.length ? names.map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("") : `<option value="">No saree counts yet</option>`;
+  $("wvh").textContent = lx("earn"); $("lwsel").textContent = lx("name");
+  const me = by[$("wsel").value];
+  $("wme").innerHTML = me ? `<p class="muted">${esc(lx("month"))}</p><div class="kpis">` + [[lx("sarees"), me.sarees], [lx("pay"), inr(me.pay)], [lx("bonus"), inr(me.bonus)], [lx("total"), inr(me.pay + me.bonus)]].map(([k, v]) => kpi([esc(k), v])).join("") +
+    `</div><p class="muted" style="margin-top:10px">${esc(lx("reasons"))}: ${me.stops ? Math.round(100 * me.why / me.stops) + "%" : "–"} (${me.why} of ${me.stops})</p>
+    <p class="tag">Pay = sarees × ${inr(wagePer())}. Bonus = a share of the ${bonusPct()}% of waste money (${inr(pool)} this month) that goes to weavers, split by sarees woven. Less waste thrown away means a bigger bonus for everyone.</p>`
+    : `<p class="muted">Saree counts with the weaver's name (Setup > End-of-shift saree count) show here.</p>`;
+  const rows = names.map((n) => [n, by[n]]).sort((a, b) => b[1].sarees - a[1].sarees);
+  $("wtable").innerHTML = `<thead><tr><th>Weaver</th><th>Sarees</th><th>Pay</th><th>Bonus</th><th>Total</th><th>Reasons given</th></tr></thead><tbody>` +
+    rows.map(([n, b]) => `<tr><td>${esc(n)}</td><td>${b.sarees}</td><td>${inr(b.pay)}</td><td>${inr(b.bonus)}</td><td>${inr(b.pay + b.bonus)}</td><td>${b.stops ? Math.round(100 * b.why / b.stops) + "%" : "–"}</td></tr>`).join("") + "</tbody>";
+  $("wnote").textContent = `Pay rate ${inr(wagePer())} a saree is an example: set the real one in Setup > Unit settings. Anyone with the link can see this table; add logins before real use.`;
+}
+$("wsel").onchange = () => { try { localStorage.setItem("loompulse-weaver", $("wsel").value); } catch (e) {} drawWeavers(); };
+
+// ---------- 4. Kaizen ----------
+$("kzc").innerHTML = Object.entries(CAUSES).map(([c, [kn, en]]) => `<option value="${c}">${en} · ${kn}</option>`).join("");
+function drawKaizen() {
+  $("kzlist").innerHTML = S.kaizen.map((k) => `<div class="kz"><b>${esc(label(k.cause))}</b> <span class="muted">· ${esc(k.week)} · ${esc(k.owner || "no owner")}</span><p style="margin:6px 0">${esc(k.fix)}</p>
+    <div class="grid2"><select data-id="${esc(k.id)}" class="kst" aria-label="Status">${["Doing", "Worked", "Did not work"].map((s) => `<option ${s === k.status ? "selected" : ""}>${s}</option>`).join("")}</select>
+    <input type="text" data-id="${esc(k.id)}" class="kres" aria-label="Result" placeholder="Result, e.g. yarn stops down 30%" value="${esc(k.result || "")}"></div></div>`).join("");
+  $("kzlist").querySelectorAll(".kst").forEach((e) => e.onchange = () => write("kaizen", e.dataset.id, {status: e.value}, true));
+  $("kzlist").querySelectorAll(".kres").forEach((e) => e.onchange = () => write("kaizen", e.dataset.id, {result: e.value}, true));
+  const st = within(T() - 7 * DAY, T()), by = {}; st.forEach((s) => by[s.cause] = (by[s.cause] || 0) + s.s1 - s.s0);
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]?.[0] || "yarn";
+  if (!$("kzf").value) { $("kzc").value = top; $("kzf").placeholder = TIPS[top]; }
+}
+$("kzform").onsubmit = (e) => { e.preventDefault(); if (!$("kzf").value.trim()) { $("kzf").focus(); return; }
+  write("kaizen", uid(), tidy({at: T(), week: "Week of " + new Date(T()).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}), cause: $("kzc").value, fix: $("kzf").value.trim(), owner: $("kzo").value.trim(), status: "Doing"}));
+  $("kzf").value = $("kzo").value = ""; drawKaizen(); };
+
+// ---------- 5. Setup ----------
+function drawCloudInfo() {
+  if (!$("cloudinfo")) return;
+  const link = location.origin + location.pathname + location.search;
+  $("cloudinfo").innerHTML = !FIREBASE
+    ? `<p>Saved on <b>this device only</b>. The operators' phones, the Andon TV and the owner each see their own data.</p><p class="muted">To share live, add your free Firebase settings at the top of the script. The steps are in README.md.</p>`
+    : `<p>Status: <b>${esc({live: "live", offline: "offline, will sync", connecting: "connecting", error: "not working"}[cloudState])}</b> · ${esc(uName())}</p>
+       <p class="muted">Open this same link on every phone and the TV of this unit:<br><b style="word-break:break-all">${esc(link)}</b></p>
+       <p class="muted">Another unit? Add <b>?unit=your-unit-name</b> to the link. Its data is kept separate.</p>`;
+  $("reset").textContent = DEMOS[UNIT] ? "Reset demo data" : "Erase all data for this unit";
+}
+function drawSetup() {
+  if (!qrDone && !window.QRCode) $("qr").innerHTML = `<p class="muted">QR codes need an internet connection to load. Connect and open this tab again.</p>`;
+  if (!qrDone && window.QRCode) {
+    $("qr").innerHTML = Array.from({length: LOOMS}, (_, i) => `<div><span id="q${i + 1}"></span><b>${esc(lx("loom"))} ${i + 1}</b></div>`).join("");
+    for (let n = 1; n <= LOOMS; n++) new QRCode($("q" + n), {text: location.origin + location.pathname + location.search + "#operator-" + n, width: 120, height: 120});
+    qrDone = true;
+  }
+  $("wafields").innerHTML = Object.entries(ROLES).map(([r, name]) => `<div><label for="wa-${r}">${esc(name)}</label><input id="wa-${r}" data-r="${r}" type="tel" inputmode="tel" placeholder="98xxxxxxxx" value="${esc(S.contacts[r] || "")}"></div>`).join("");
+  drawCloudInfo(); drawSensors();
+  $("cn").value = uName(); $("cl").value = LOOMS; $("cp").value = PER_DAY; $("cr").value = RS; $("cw").value = wagePer(); $("cb").value = bonusPct();
+  $("ow").value ||= $("who").value;
+  $("wnames").innerHTML = [...new Set(S.outputs.map((o) => o.weaver).concat(S.stops.map((s) => s.who)).filter(Boolean))].slice(0, 300).map((n) => `<option value="${esc(n)}">`).join("");
+  const f = {}; within(T() - 28 * DAY, T()).filter((s) => s.cause === "fault").forEach((s) => f[s.loom] = (f[s.loom] || 0) + (s.s1 - s.s0) / HR);
+  const fr = Object.entries(f).sort((a, b) => b[1] - a[1]).slice(0, 5), fx = fr[0]?.[1] || 1;
+  $("faults").innerHTML = fr.map(([n, h]) => `<div class="bar"><span>Loom ${n}</span><div class="track"><div class="fill" style="background:var(--r);width:${100 * h / fx}%"></div></div><span style="text-align:right">${h.toFixed(0)} h</span></div>`).join("");
+  const d = new Date(); $("od").value ||= `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function drawSensors() {
+  const list = Object.entries(S.sensors).map(([k, s]) => [+k.slice(1), s]).filter(([n, s]) => n >= 1 && s).sort((a, b) => a[0] - b[0]);
+  const off = list.filter(([, s]) => T() - s.at >= SENSOR_OK);
+  $("sensors").innerHTML = !list.length ? `<p>No sensors yet. Every loom is recorded by operator taps.</p>`
+    : `<p><b>${list.length - off.length} online</b> of ${list.length} sensors, on ${LOOMS} looms.${off.length ? ` Offline: ${off.slice(0, 10).map(([n, s]) => `L${n} (${hm(Math.floor((T() - s.at) / MIN))})`).join(", ")}${off.length > 10 ? "…" : ""}.` : ""}</p>`;
+}
+$("cfgform").onsubmit = (e) => { e.preventDefault();
+  const n = Math.round(+$("cl").value), p = +$("cp").value, r = +$("cr").value, nm = $("cn").value.trim(), w = +$("cw").value, bp = +$("cb").value;
+  if (!(w >= 0) || !(bp >= 0 && bp <= 100) || $("cw").value === "" || $("cb").value === "") { $("cfgmsg").textContent = "Check weaver pay (₹0 or more) and bonus share (0 to 100%)."; return; }
+  if (!(n >= 1 && n <= 400)) { $("cfgmsg").textContent = "Number of looms: 1 to 400."; return; }
+  if (!(p > 0 && p <= 10) || !(r >= 100)) { $("cfgmsg").textContent = "Check sarees per loom per day (0.1 to 10) and value per saree (at least ₹100)."; return; }
+  const old = LOOMS;
+  write("config", "name", nm && nm !== uName(empty()) ? nm : null); write("config", "looms", n); write("config", "perDay", p); write("config", "rs", r); write("config", "wage", w); write("config", "bonus", bp);
+  $("cfgmsg").textContent = "Saved." + (n < old && S.stops.some((s) => s.loom > n) ? ` Stops already recorded for looms above ${n} stay in the history.` : "");
+  document.activeElement.blur(); showStatus(); route(); };
+// sensor test: writes the same records the ESP32 firmware writes
+$("tstop").onclick = () => { const n = +$("tl").value; load(); if (!openStop(n)) write("stops", "t" + uid(), {loom: n, start: T(), src: "sensor"}); write("sensors", "L" + n, {at: T(), run: false});
+  $("tmsg").textContent = `Loom ${n}: the sensor reported a stop. The Operator and Andon screens show it now.`; drawSensors(); };
+$("trun").onclick = () => { const n = +$("tl").value; load(); const end = T(); openStops(n).forEach((s) => write("stops", s.id, {end}, true)); write("sensors", "L" + n, {at: T(), run: true});
+  $("tmsg").textContent = `Loom ${n}: the sensor reported running again.`; drawSensors(); };
+$("waform").onsubmit = (e) => { e.preventDefault();
+  const bad = [...$("wafields").querySelectorAll("input")].filter((i) => i.value.trim() && !waNum(i.value));
+  if (bad.length) { $("wamsg").textContent = `Check the number for ${bad.map((i) => ROLES[i.dataset.r]).join(", ")}: 10 digits, or country code + number.`; bad[0].focus(); return; }
+  $("wafields").querySelectorAll("input").forEach((i) => { const n = waNum(i.value); if ((S.contacts[i.dataset.r] || "") !== n) write("contacts", i.dataset.r, n || null); });
+  $("wamsg").textContent = "Numbers saved."; document.activeElement.blur(); drawSetup(); };
+$("outform").onsubmit = (e) => { e.preventDefault(); load();
+  const rec = tidy({day: $("od").value, shift: $("osh").value, loom: +$("ol").value, sarees: +$("on").value, weaver: $("ow").value.trim()}), today = new Date(Date.now() - new Date().getTimezoneOffset() * MIN).toISOString().slice(0, 10);
+  if (!rec.day || rec.day > today) { $("outmsg").textContent = "Pick today or an earlier day."; return; }
+  if (!(rec.sarees >= 0 && rec.sarees <= 5) || rec.sarees === undefined) { $("outmsg").textContent = "Sarees must be between 0 and 5."; return; }
+  write("outputs", `${rec.day}_${rec.shift}_${rec.loom}`, rec);   // one count per day, shift and loom: a new count replaces the old
+  $("outmsg").textContent = `Saved: Loom ${rec.loom}, ${rec.shift} shift, ${rec.sarees} sarees${rec.weaver ? ", " + rec.weaver : ""}.`; };
+$("copy").onclick = async () => {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, ts = (t) => { const d = new Date(t), z = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+  const rows = within(T() - 28 * DAY, T()).sort((a, b) => a.s0 - b.s0).map((s) => [s.loom, q(label(s.cause)), ts(s.s0), Math.round((s.s1 - s.s0) / MIN), isDay(s.s0) ? "Day" : "Night", s.end === null ? "open" : "closed", q(s.who)].join(","));
+  try { await navigator.clipboard.writeText("loom,cause,start,minutes,shift,status,operator\n" + rows.join("\n")); $("copy").textContent = `Copied ${rows.length} rows`; } catch (e) { $("copy").textContent = "Copy not allowed here"; }
+};
+let resetArmed = 0;
+$("reset").onclick = () => {
+  if (Date.now() - resetArmed > 5000) { resetArmed = Date.now(); $("reset").textContent = "Tap again within 5 s to erase ALL stops, counts and Kaizen"; return; }
+  resetArmed = 0; replaceAll({...(DEMOS[UNIT] ? demoData() : empty()), contacts: D.contacts || {}, config: D.config || {}, ...(DEMOS[UNIT] ? {} : {clients: D.clients || {}})}); seenStops = null; route(); $("reset").textContent = "Done"; };
+
+function applyLang() {
+  $("lang").innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("");
+  $("lloom").textContent = lx("loom"); $("lwho").textContent = (LANG === "en" ? "" : lx1("name") + " · ") + "Operator name (optional)";
+}
+$("lang").onchange = () => { LANG = $("lang").value; try { localStorage.setItem("loompulse-lang", LANG); } catch (e) {} applyLang(); qrDone = false; route(); };
+applyLang();
+window.addEventListener("hashchange", route);
+showStatus();
+route();
+connectCloud();
+}
+</script>
+</body>
+</html>
